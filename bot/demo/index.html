@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tuition Bot Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday product demo: a parent's phone beside the centre's front desk
+   IDEA a school timetable board — the chat fills it in as you tap
+   PICTURE the live phone chat, and the centre's timetable updating beside it
+   COLOUR white ground, espresso #2a1a12 band, condensed-milk #f3e3c8 panels, tomato #e8441f for new events
+   TYPE Archivo 800 display + DM Sans
+   LAYOUT laptop: phone left (380px), desk right; phone: title, phone, desk stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16100c);--ink:light-dark(#22150e,#f4ebe1);--soft:light-dark(#6d5a4d,#bfae9f);--band:light-dark(#2a1a12,#0d0907);--milk:light-dark(#f3e3c8,#2a1d15);--line:light-dark(#e6d6bd,#3a2a20);--hot:#e8441f;--chat:light-dark(#efe6da,#1f1611);--me:light-dark(#2a1a12,#f3e3c8);--meink:light-dark(#fff,#22150e);--bot:light-dark(#fff,#2c2018)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+.top{background:var(--band);color:#f4ebe1;padding:28px max(5vw,16px) 96px}
+.top h1{font:800 clamp(30px,4.4vw,46px)/1.05 Archivo,system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance;max-width:20ch}
+.top p{margin:0;max-width:62ch;color:#d9c8b6}
+.wrap{max-width:1240px;margin:-72px auto 0;padding:0 max(5vw,16px) 48px;display:grid;grid-template-columns:380px minmax(0,1fr);gap:28px;align-items:start}
+.phone{background:var(--band);border-radius:36px;padding:12px;box-shadow:0 1px 0 #ffffff14 inset,0 18px 40px #2a1a1233;position:sticky;top:16px}
+.screen{background:var(--chat);border-radius:26px;overflow:hidden;display:flex;flex-direction:column;height:min(720px,calc(100svh - 60px))}
+.bar{display:flex;align-items:center;gap:10px;padding:14px 16px;background:var(--bot);border-bottom:1px solid var(--line)}
+.ava{width:38px;height:38px;border-radius:50%;background:var(--hot);color:#fff;display:grid;place-items:center;font:800 15px Archivo,sans-serif;flex:none}
+.bar b{display:block;font-size:15px}.bar small{color:var(--soft);font-size:13px}
+.log{flex:1;overflow-y:auto;padding:14px 12px;display:flex;flex-direction:column;gap:8px;scroll-behavior:smooth}
+.msg{max-width:86%;padding:9px 12px;border-radius:16px;white-space:pre-line;font-size:15px;line-height:1.42;animation:pop .18s ease-out}
+.msg.bot{background:var(--bot);border-bottom-left-radius:4px;align-self:flex-start;box-shadow:0 1px 0 #2a1a1214}
+.msg.me{background:var(--me);color:var(--meink);border-bottom-right-radius:4px;align-self:flex-end}
+.btns{display:flex;flex-wrap:wrap;gap:6px;align-self:flex-start;max-width:96%}
+.btns button{font:500 14px "DM Sans",sans-serif;padding:9px 12px;min-height:40px;border-radius:12px;border:1.5px solid var(--line);background:var(--bot);color:var(--ink);cursor:pointer;text-align:left}
+.btns button:hover{border-color:var(--hot)}
+.btns button:focus-visible,.compose input:focus-visible,.compose button:focus-visible,.reset:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.btns.used button{opacity:.45;pointer-events:none}
+.compose{display:flex;gap:8px;padding:10px;background:var(--bot);border-top:1px solid var(--line)}
+.compose input{flex:1;font:16px "DM Sans",sans-serif;padding:10px 14px;border-radius:22px;border:1.5px solid var(--line);background:var(--chat);color:var(--ink)}
+.compose button{width:44px;height:44px;border-radius:50%;border:0;background:var(--hot);color:#fff;font-size:18px;cursor:pointer;flex:none}
+.desk{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px}
+.panel{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:18px 20px}
+.panel.milk{background:var(--milk);border-color:transparent}
+.panel h2{font:800 20px/1.15 Archivo,sans-serif;margin:0 0 4px;letter-spacing:-.01em}
+.panel .sub{color:var(--soft);font-size:14px;margin:0 0 12px}
+.tt{list-style:none;margin:0;padding:0}
+.tt li{display:grid;grid-template-columns:5.4em minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.tt li:first-child{border-top:0}
+.tt .time{font:800 17px/1.2 Archivo,sans-serif;white-space:nowrap}.tt .time small{display:block;font:500 13px "DM Sans",sans-serif;color:var(--soft)}
+.tt .who b{display:block}.tt .who span{color:var(--soft);font-size:14px}
+.tt li.new{background:linear-gradient(90deg,color-mix(in srgb,var(--hot) 14%,transparent),transparent 70%);border-radius:8px;padding-inline:8px;margin-inline:-8px}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:9px;background:var(--hot);color:#fff;margin-left:6px;vertical-align:2px}
+.feed{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;max-height:330px;overflow-y:auto}
+.feed li{background:var(--bg);border-radius:12px;padding:10px 12px;font-size:14px;white-space:pre-line;border:1px solid var(--line)}
+.feed li .to{display:block;font-weight:700;font-size:13px;color:var(--hot);margin-bottom:2px}
+.leads li{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.leads li:first-child{border-top:0}.leads .ph{white-space:nowrap;color:var(--soft)}
+.empty{color:var(--soft);font-size:14px;margin:6px 0}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;grid-column:1/-1}
+.stat{background:var(--milk);border-radius:14px;padding:12px 14px}
+.stat b{display:block;font:800 clamp(24px,3vw,32px)/1 Archivo,sans-serif}.stat span{font-size:13px;color:var(--soft)}
+.foot{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;color:var(--soft);font-size:13px}
+.reset{font:500 14px "DM Sans",sans-serif;padding:9px 14px;min-height:40px;border-radius:12px;border:1.5px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+@keyframes pop{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.msg{animation:none}.log{scroll-behavior:auto}}
+@media(max-width:980px){.wrap{grid-template-columns:minmax(0,1fr)}.phone{position:static;max-width:400px;width:100%;margin:0 auto}.desk{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.top{padding-bottom:84px}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.screen{height:min(620px,calc(100svh - 40px))}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>The tuition centre that answers its own WhatsApp</h1>
+  <p>Tap through the chat like a parent would. The centre's side updates on the right: the timetable, what tutors get on their phones, and new trial leads. Runs on WhatsApp and Telegram.</p>
+</header>
+
+<main class="wrap">
+  <section class="phone" aria-label="Parent's phone">
+    <div class="screen">
+      <div class="bar"><div class="ava">BM</div><div><b>Bright Minds Learning Centre</b><small>Assistant · replies instantly</small></div></div>
+      <div class="log" id="log" aria-live="polite"></div>
+      <form class="compose" id="compose">
+        <input id="say" autocomplete="off" placeholder="Type a question, e.g. how much are fees?" aria-label="Message">
+        <button type="submit" aria-label="Send">➤</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="desk" aria-label="Centre dashboard">
+    <div class="stats">
+      <div class="stat"><b id="sLessons">0</b><span>lessons this week</span></div>
+      <div class="stat"><b id="sLeads">0</b><span>new trial leads</span></div>
+      <div class="stat"><b id="sAns">0</b><span>questions answered by the bot</span></div>
+    </div>
+    <div class="panel">
+      <h2>This week's timetable</h2>
+      <p class="sub">Every booking lands here and on the tutor's phone.</p>
+      <ul class="tt" id="tt"></ul>
+    </div>
+    <div style="display:grid;gap:20px;align-content:start">
+      <div class="panel milk">
+        <h2>Sent to staff phones</h2>
+        <p class="sub">What tutors and the admin receive.</p>
+        <ul class="feed" id="feed"></ul>
+      </div>
+      <div class="panel">
+        <h2>Trial leads</h2>
+        <p class="sub">Parents to call back.</p>
+        <ul class="tt leads" id="leads"></ul>
+      </div>
+    </div>
+    <div class="foot"><span>Sample centre, tutors and students. Built by Kopi Labs.</span><button class="reset" id="reset" type="button">Reset demo</button></div>
+  </section>
+</main>
+
+<script>
+{
+const C={name:"Bright Minds",addr:"Blk 123 Tampines St 11, #01-45",
+  levels:["P1-P3","P4-P6","Sec 1-2","Sec 3-4","JC"],
+  subjects:{math:"Mathematics",eng:"English",sci:"Science",chi:"Chinese",amath:"A-Math",chem:"Chemistry"},
+  tutors:[{id:"t1",name:"Ms Tan",subjects:["math","amath"],levels:["P4-P6","Sec 1-2","Sec 3-4"],times:[[16,0],[19,0]]},
+          {id:"t2",name:"Mr Lim",subjects:["sci","chem"],levels:["P4-P6","Sec 1-2","Sec 3-4","JC"],times:[[14,30],[17,30]]},
+          {id:"t3",name:"Mrs Wong",subjects:["eng","chi"],levels:["P1-P3","P4-P6","Sec 1-2"],times:[[16,0],[20,30]]}],
+  trialTimes:["Weekday afternoon","Weekday evening","Saturday","Sunday"],
+  faq:[{id:"fees",t:"💰 Fees",k:["fee","fees","price","cost","how much","pricing"],a:"Monthly fees (4 lessons):\n• Primary: $280\n• Secondary: $340\n• JC: $420\nRegistration $50, waived for trial sign-ups this month."},
+       {id:"loc",t:"📍 Location & hours",k:["where","location","address","mrt","hours","open"],a:"📍 "+"Blk 123 Tampines St 11, #01-45 (3 min from Tampines MRT)\n🕑 Mon–Fri 2pm–9pm, Sat–Sun 9am–6pm"},
+       {id:"online",t:"💻 Online lessons",k:["online","zoom","home"],a:"Yes! Every tutor can teach online via Zoom. Just choose Online when you book."},
+       {id:"makeup",t:"🔁 Make-up & cancelling",k:["makeup","make-up","cancel","reschedule","sick","miss"],a:"Cancel or reschedule yourself in 🗓 My lessons up to 24 hours before. Sick on the day? We arrange one free make-up a month."}]};
+const D=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const hm=d=>{let h=d.getHours(),m=d.getMinutes();return `${h%12||12}:${String(m).padStart(2,"0")}${h<12?"am":"pm"}`};
+const day=d=>`${D[d.getDay()]} ${d.getDate()} ${M[d.getMonth()]}`;
+const $=id=>document.getElementById(id);
+let S;
+
+function fresh(){
+  const base=new Date();base.setHours(0,0,0,0);
+  const slots=[];let id=1;
+  for(let d=1;d<=7;d++)C.tutors.forEach((t,i)=>t.times.forEach(([h,m],j)=>{
+    const at=new Date(base);at.setDate(base.getDate()+d);at.setHours(h,m);
+    slots.push({id:id++,tutor:t.id,subject:t.subjects[(d+j)%t.subjects.length],at:at.getTime(),open:true});}));
+  const S0={slots,bookings:[],leads:[],feed:[],answered:0,st:{},student:null,mode:null};
+  // sample bookings so the desk isn't empty
+  [[2,"Chloe","P4-P6","centre"],[7,"Marcus","Sec 3-4","online"],[11,"Hui Min","Sec 1-2","centre"]].forEach(([sid,stu,lv,mode])=>{
+    const s=slots.find(x=>x.id===sid);s.open=false;S0.bookings.push({slot:s.id,student:stu,level:lv,mode,mine:false});});
+  S0.leads.push({parent:"Mr Rahman",phone:"+65 9001 2233",student:"Aisyah",level:"P1-P3",subject:"English",time:"Saturday",sample:true});
+  return S0;
+}
+const tutor=id=>C.tutors.find(t=>t.id===id);
+const slot=id=>S.slots.find(s=>s.id===id);
+
+/* ── chat output ───────────────────────────── */
+function bot(text,buttons){
+  document.querySelectorAll(".btns:not(.used)").forEach(b=>b.classList.add("used"));
+  const log=$("log"),m=document.createElement("div");m.className="msg bot";m.textContent=text;log.appendChild(m);
+  if(buttons&&buttons.length){const w=document.createElement("div");w.className="btns";
+    w.innerHTML=buttons.map((b,i)=>`<button type="button" data-i="${i}">${b[0]}</button>`).join("");
+    w.onclick=e=>{const el=e.target.closest("button");if(!el||w.classList.contains("used"))return;const b=buttons[+el.dataset.i];me(b[0]);setTimeout(()=>b[1](),260)};
+    log.appendChild(w);}
+  log.scrollTop=log.scrollHeight;
+}
+function me(text){const m=document.createElement("div");m.className="msg me";m.textContent=text;$("log").appendChild(m);$("log").scrollTop=$("log").scrollHeight}
+function notify(to,text){S.feed.unshift({to,text});render()}
+const back=["⬅️ Menu",()=>menu()];
+
+/* ── flows ─────────────────────────────────── */
+function menu(greet){
+  S.st={};
+  bot(greet?`👋 Hi! Welcome to Bright Minds Learning Centre.\nI can answer questions, book lessons and sort out reschedules, any time.\nWhat would you like to do?`:"What would you like to do?",
+    [["📝 Free trial class",trial],["❓ Questions",faqMenu],["📅 Book a lesson",book],["🗓 My lessons",mine],["💬 Talk to staff",staff]]);
+}
+function faqMenu(){bot("What would you like to know?",C.faq.map(f=>[f.t,()=>{S.answered++;render();bot(f.a,[["❓ Another question",faqMenu],back])}]).concat([back]))}
+function staff(){S.st={wait:"staff"};bot("Sure! Type your message and I'll pass it to our staff. 💬",[["⬅️ Never mind",menu]]);$("say").placeholder="Type your message to staff…";$("say").focus()}
+
+function trial(){S.st={t:{}};bot("🎁 Great! Let's book a free trial class.\nWhich level is your child in?",C.levels.map(l=>[l,()=>{S.st.t.level=l;
+  const subs=Object.keys(C.subjects).filter(s=>C.tutors.some(t=>t.subjects.includes(s)&&t.levels.includes(l)));
+  bot("Which subject?",subs.map(s=>[C.subjects[s],()=>{S.st.t.subject=C.subjects[s];
+    bot("When usually works best?",C.trialTimes.map(x=>[x,()=>{S.st.t.time=x;ask("parent","What's your name? (parent / guardian)","e.g. Mrs Lee")}]))}]))}]))}
+function ask(field,q,ph){S.st.wait=field;bot(q);$("say").placeholder=ph;$("say").focus()}
+function trialText(field,v){
+  const t=S.st.t;
+  if(field==="parent"){t.parent=v;return ask("child","And your child's name?","e.g. Jayden")}
+  if(field==="child"){t.student=v;S.student=v;return ask("phone","Last one: your mobile number, so we can confirm the slot?","e.g. 9123 4567")}
+  if(field==="phone"){const d=v.replace(/\D/g,"").replace(/^65(?=\d{8}$)/,"");
+    if(!/^[3689]\d{7}$/.test(d))return ask("phone","Please type a Singapore number, e.g. 9123 4567.","e.g. 9123 4567");
+    t.phone=`+65 ${d.slice(0,4)} ${d.slice(4)}`;S.st.wait=null;$("say").placeholder="Type a question, e.g. how much are fees?";
+    bot(`Please check:\n👤 ${t.parent} (parent)\n🧒 ${t.student} · ${t.level}\n📚 ${t.subject}\n🕑 ${t.time}\n📱 ${t.phone}`,
+      [["✅ Confirm",()=>{S.leads.unshift({...t});notify("Admin",`🎁 New trial lead\n${t.parent} · 📱 ${t.phone}\n🧒 ${t.student} · ${t.level} · ${t.subject}\n🕑 Prefers: ${t.time}`);
+        bot(`🎉 Thank you, ${t.parent}! Your trial request is in.\nOur team will WhatsApp or call you within 1 working day to fix the exact slot.`,[["❓ Questions",faqMenu],back])}],["✏️ Start over",trial]])}
+}
+
+function book(resched){
+  S.st={b:{resched}};
+  const subs=Object.keys(C.subjects).filter(s=>C.tutors.some(t=>t.subjects.includes(s)));
+  if(resched){const old=S.bookings.find(b=>b===resched),os=slot(old.slot);S.st.b.subject=os.subject;S.st.b.level=old.level;
+    bot(`🔁 Let's find a new time for ${old.student}. Your current lesson stays until you confirm the new one.`);return showSlots()}
+  bot("📅 Which subject?",subs.map(s=>[C.subjects[s],()=>{S.st.b.subject=s;
+    const lv=C.levels.filter(l=>C.tutors.some(t=>t.subjects.includes(s)&&t.levels.includes(l)));
+    bot(`${C.subjects[s]}: which level?`,lv.map(l=>[l,()=>{S.st.b.level=l;showSlots()}]))}]).concat([back]));
+}
+function showSlots(){
+  const b=S.st.b,ok=C.tutors.filter(t=>t.subjects.includes(b.subject)&&t.levels.includes(b.level)).map(t=>t.id);
+  const open=S.slots.filter(s=>s.open&&s.subject===b.subject&&ok.includes(s.tutor)).sort((x,y)=>x.at-y.at).slice(0,6);
+  if(!open.length)return bot(`😕 No open ${C.subjects[b.subject]} slots for ${b.level} this week. Want me to ask our tutors to open one?`,
+    [["🙋 Yes, request a slot",()=>{C.tutors.filter(t=>ok.includes(t.id)).forEach(t=>notify(t.name,`🙋 Slot request: a parent wants ${C.subjects[b.subject]} (${b.level}).`));bot("👍 Done. I've asked our tutors. We'll message you here when a slot opens.",[back])}],back]);
+  bot(`Open ${C.subjects[b.subject]} slots (${b.level}):`,open.map(s=>{const d=new Date(s.at);return[`${day(d)}, ${hm(d)} · ${tutor(s.tutor).name}`,()=>{b.slot=s.id;
+    bot("In the centre or online?",[["🏫 At the centre",()=>{b.mode="centre";who()}],["💻 Online (Zoom)",()=>{b.mode="online";who()}]])}]}).concat([back]));
+}
+function who(){
+  if(S.student){S.st.wait="student";return bot(`Is this lesson for ${S.student}? (Or type another name.)`,[[`✅ Yes, ${S.student}`,()=>confirmBook(S.student)]])}
+  ask("student","What's the student's name?","e.g. Ethan");
+}
+function confirmBook(student){
+  const b=S.st.b,s=slot(b.slot),t=tutor(s.tutor),d=new Date(s.at);b.student=student;S.student=student;S.st.wait=null;$("say").placeholder="Type a question, e.g. how much are fees?";
+  bot(`Please confirm:\n📚 ${C.subjects[s.subject]} · ${b.level}\n🗓 ${day(d)}, ${hm(d)} (60 min)\n👩‍🏫 ${t.name}\n📍 ${b.mode==="online"?"Online (Zoom)":"At the centre"}\n🧒 ${student}${b.resched?"\n🔁 This replaces your earlier lesson.":""}`,
+    [["✅ Confirm booking",()=>{
+      if(!s.open){bot("Oh no, someone just booked that slot. Please pick another:");return showSlots()}
+      s.open=false;const nb={slot:s.id,student,level:b.level,mode:b.mode,mine:true,fresh:true};S.bookings.forEach(x=>x.fresh=false);S.bookings.push(nb);
+      let moved="";
+      if(b.resched){const old=b.resched;slot(old.slot).open=true;S.bookings=S.bookings.filter(x=>x!==old);moved=`\n(was ${day(new Date(slot(old.slot).at))}, ${hm(new Date(slot(old.slot).at))})`}
+      const line=`${student} (${b.level}) · ${C.subjects[s.subject]}\n🗓 ${day(d)}, ${hm(d)} · ${b.mode==="online"?"Online":"Centre"}${moved}`;
+      notify(t.name,`${b.resched?"🔁 Rescheduled":"🆕 New booking"}: ${line}`);notify("Admin",`${b.resched?"🔁 Rescheduled":"🆕 New booking"}: ${line}\n👩‍🏫 ${t.name}`);
+      bot(`✅ Booked! ${student} · ${C.subjects[s.subject]} with ${t.name}\n🗓 ${day(d)}, ${hm(d)}, ${b.mode==="online"?"online (Zoom link sent before class)":"at "+C.addr}.\nI'll remind you 24h and 2h before. Need changes? Use 🗓 My lessons.`,[["🗓 My lessons",mine],back]);
+    }],["✖️ Cancel",menu]]);
+}
+function mine(){
+  const list=S.bookings.filter(b=>b.mine).sort((a,b)=>slot(a.slot).at-slot(b.slot).at);
+  if(!list.length)return bot("You have no upcoming lessons yet.",[["📅 Book a lesson",()=>book()],back]);
+  const lines=list.map((b,i)=>{const s=slot(b.slot),d=new Date(s.at);return `${i+1}. ${day(d)}, ${hm(d)}: ${b.student}, ${C.subjects[s.subject]} with ${tutor(s.tutor).name}`});
+  bot("🗓 Your upcoming lessons:\n"+lines.join("\n"),list.flatMap((b,i)=>[[`🔁 Move #${i+1}`,()=>book(b)],[`❌ Cancel #${i+1}`,()=>{
+    const s=slot(b.slot),d=new Date(s.at);
+    bot(`Cancel ${b.student}'s ${C.subjects[s.subject]} lesson on ${day(d)}, ${hm(d)}?`,[["Yes, cancel it",()=>{s.open=true;S.bookings=S.bookings.filter(x=>x!==b);
+      notify(tutor(s.tutor).name,`❌ Cancelled: ${b.student} · ${C.subjects[s.subject]} on ${day(d)}, ${hm(d)}. The slot is open again.`);
+      bot("✅ Cancelled. Hope to see you soon!",[["📅 Book another",()=>book()],back])}],["No, keep it",mine]])}]]).concat([back]));
+}
+
+/* ── typed text ────────────────────────────── */
+$("compose").onsubmit=e=>{
+  e.preventDefault();const v=$("say").value.trim();if(!v)return;$("say").value="";me(v);
+  setTimeout(()=>{
+    const w=S.st.wait;
+    if(w==="staff"){S.st.wait=null;$("say").placeholder="Type a question, e.g. how much are fees?";notify("Admin",`💬 Message from a parent:\n${v}`);return bot("✅ Sent! Our staff will reply right here, usually within the day.",[back])}
+    if(w==="parent"||w==="child"||w==="phone"){if(w!=="phone"&&v.length<2)return ask(w,"Please type a name.","");return trialText(w,v)}
+    if(w==="student")return confirmBook(v);
+    if(/^(hi|hello|hey|menu|start)$/i.test(v))return menu(true);
+    const low=` ${v.toLowerCase()} `;let best=null,score=0;
+    C.faq.forEach(f=>{const n=f.k.filter(k=>low.includes(k)).length;if(n>score){score=n;best=f}});
+    if(best){S.answered++;render();return bot(best.a,[["❓ More questions",faqMenu],back])}
+    bot("I'm not sure about that one. Want me to pass your question to our staff?",[["✅ Yes, send to staff",()=>{notify("Admin",`💬 Question from a parent:\n${v}`);bot("✅ Sent! Our staff will reply right here.",[back])}],back]);
+  },300);
+};
+
+/* ── centre side ───────────────────────────── */
+function render(){
+  const bk=S.bookings.map(b=>({...b,s:slot(b.slot)})).sort((a,b)=>a.s.at-b.s.at);
+  $("tt").innerHTML=bk.length?bk.map(b=>{const d=new Date(b.s.at),t=tutor(b.s.tutor);
+    return `<li class="${b.fresh?"new":""}"><div class="time">${hm(d)}<small>${day(d)}</small></div><div class="who"><b>${esc(b.student)} · ${C.subjects[b.s.subject]}${b.fresh?'<span class="tag">new</span>':""}</b><span>${b.level} · ${t.name} · ${b.mode==="online"?"Online":"Centre"}</span></div></li>`}).join(""):'<p class="empty">No lessons yet.</p>';
+  $("feed").innerHTML=S.feed.length?S.feed.map(f=>`<li><span class="to">→ ${esc(f.to)}'s phone</span>${esc(f.text)}</li>`).join(""):'<p class="empty">Nothing yet. Book a lesson or sign up for a trial in the chat.</p>';
+  $("leads").innerHTML=S.leads.map(l=>`<li><span><b>${esc(l.parent)}</b> · ${esc(l.student)} (${l.level}, ${l.subject}) · ${l.time}</span><span class="ph">${esc(l.phone)}</span></li>`).join("")||'<p class="empty">No leads yet.</p>';
+  $("sLessons").textContent=S.bookings.length;$("sLeads").textContent=S.leads.length;$("sAns").textContent=S.answered;
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function start(){S=fresh();$("log").innerHTML="";render();menu(true)}
+$("reset").onclick=start;
+start();
+}
+</script>
+</body>
+</html>
