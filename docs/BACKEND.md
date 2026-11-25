@@ -1,0 +1,80 @@
+# Kopi Labs backend inventory
+
+Living list. Update it in the same commit as any migration. "UI" says whether the web app uses it yet:
+`—` not started · `todo` needed for the pilot · `later` after the pilot slice.
+
+Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data**). Prod (Singapore) not created yet.
+
+## Migrations (in `supabase/migrations/`)
+
+| Version | Name | Applied to dev | In repo |
+|---|---|---|---|
+| 20261123082606 | kopi_hub_schema | yes | yes |
+| 20261123082633 | kopi_hub_demo_data | yes | **no** (function dropped later; guarded with `if exists`) |
+| 20261123082657 | kopi_hub_grants | yes | yes |
+| 20261125120000 | workspaces_and_services | yes | yes |
+| 20261125130000 | scope_provider_access | yes | yes |
+| 20261126090000 | bookable_times | yes | yes |
+| 20261126100000 | book_service | yes | yes |
+
+## Tables
+
+| Table | Holds | Who can touch it (RLS) | UI |
+|---|---|---|---|
+| workspaces | business or solo provider: type, template, plan, labels, branding, settings | members read; owner updates | todo |
+| members | login ↔ workspace with role owner/admin/provider | members read; owner deletes others | todo |
+| providers | tutors/stylists; optional `user_id` login link | members | todo |
+| services | what is sold: length, price, buffer, capacity, mode | members read; owner/admin write | todo |
+| provider_services | who delivers which service | members read; owner/admin write | todo |
+| availability_rules | weekly hours per provider | members read; owner/admin or that provider write | todo |
+| availability_exceptions | leave (`off`) and extra hours | same as rules | todo |
+| contacts | parents/students | owner/admin all; provider reads only customers they have bookings with | todo |
+| leads | pipeline | owner/admin only | later |
+| bookings | lessons: service + provider + time | owner/admin all; provider reads/updates own | todo |
+| slots | old hand-posted slots (bot only, going away in week 3) | members | — |
+| subjects, faq, custom_fields | tuition setup | members | later |
+| activity | notes/timeline | owner/admin all; provider reads/adds on visible contacts | later |
+| bot_sessions, bot_kv | bot state | read: members; write: service role | — |
+
+Not built yet: packages, invoices, payments, conversations, messages, tasks, automations, audit_log,
+provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, reports.
+
+## Functions
+
+| Function | What it does | Callable by | Tested | UI |
+|---|---|---|---|---|
+| is_member / is_owner / is_staff / is_own_provider | access helpers used by RLS | authenticated, service | via RLS tests | n/a |
+| create_workspace(name, type, template) | new workspace + owner; solo also gets a provider row | authenticated | yes | todo |
+| add_member(workspace, email, role) | add an existing login as admin/provider | owner | no | todo |
+| workspace_team(workspace) | list team with emails | owner/admin | no | todo |
+| bookable_times(service, from, to, provider?) | free start times from hours, leave, bookings, buffer, capacity | members, service role | yes | todo |
+| book_service(service, provider, start, student…) | books a free time, returns id or null; locks per provider | owner/admin, service role | yes (sequential) | todo |
+| book_slot(slot, …) | legacy: books an old hand-posted slot | authenticated, service | yes | — |
+| cancel_booking(booking, reopen) | cancels; reopens old slot if any | authenticated, service | no | todo |
+
+## Tests (in `supabase/tests/`, paste into SQL runner; each rolls back and prints PASS)
+
+| File | Covers |
+|---|---|
+| rls_isolation.sql | workspace A cannot read/write B; provider sees no leads; stranger sees nothing |
+| functions_and_provider_scope.sql | provider sees only own customers/bookings; create_workspace; book_slot + double-book |
+| bookable_times.sql | hours, off, extra, bookings, buffer, group capacity, access, range limit |
+| book_service.sql | books free time, refuses taken/off-grid/outside/past/inactive, owner yes, provider no |
+
+## Known gaps
+
+- Real concurrency is untested: `book_service` relies on a per-provider advisory lock, but tests run in one session.
+- `provider_services` does not check provider and service belong to the same workspace.
+- `add_member` cannot invite someone without a login yet.
+- No book-ahead window, cancel cut-off or deposit rules in the engine.
+- Fixed slot grid (length + buffer); no 15/30-minute option.
+- No cancel/reschedule function for new-style bookings with the 24h rule.
+- Tests are pasted by hand; no CI yet.
+- Demo data loader dropped; rewrite for pitches if wanted.
+
+## Next backend steps
+
+1. Cancel/reschedule with cancel cut-off (24h) for new bookings.
+2. Port the bot (`bot/`) from SQLite to Supabase using `bookable_times` + `book_service`.
+3. Public booking-page endpoints (service role, per-workspace).
+4. Provider sign-up + profile; then frontend.
