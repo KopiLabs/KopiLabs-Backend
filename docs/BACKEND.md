@@ -16,6 +16,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261125130000 | scope_provider_access | yes | yes |
 | 20261126090000 | bookable_times | yes | yes |
 | 20261126100000 | book_service | yes | yes |
+| 20261126110000 | cancel_reschedule | yes | yes |
 
 ## Tables
 
@@ -45,12 +46,14 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 |---|---|---|---|---|
 | is_member / is_owner / is_staff / is_own_provider | access helpers used by RLS | authenticated, service | via RLS tests | n/a |
 | create_workspace(name, type, template) | new workspace + owner; solo also gets a provider row | authenticated | yes | todo |
-| add_member(workspace, email, role) | add an existing login as admin/provider | owner | no | todo |
-| workspace_team(workspace) | list team with emails | owner/admin | no | todo |
+| add_member(workspace, email, role) | add an existing login as admin/provider | owner | yes | todo |
+| workspace_team(workspace) | list team with emails | owner/admin | yes | todo |
 | bookable_times(service, from, to, provider?) | free start times from hours, leave, bookings, buffer, capacity | members, service role | yes | todo |
 | book_service(service, provider, start, student…) | books a free time, returns id or null; locks per provider | owner/admin, service role | yes (sequential) | todo |
 | book_slot(slot, …) | legacy: books an old hand-posted slot | authenticated, service | yes | — |
-| cancel_booking(booking, reopen) | cancels; reopens old slot if any | authenticated, service | no | todo |
+| cancel_booking(booking, reopen) | legacy: cancels slot-based booking, reopens the slot | authenticated, service | no | — |
+| cancel_service_booking(booking, enforce_cutoff) | cancels; customers (service role) blocked inside the cut-off (default 24h); staff and the booking's own provider never blocked. Returns cancelled/too_late/not_found/legacy | owner/admin, own provider, service role | yes | todo |
+| reschedule_booking(booking, new_start, enforce_cutoff) | moves to a free time, same rules; clears reminders. Returns rescheduled/too_late/unavailable/not_found/legacy | same | yes | todo |
 
 ## Tests (in `supabase/tests/`, paste into SQL runner; each rolls back and prints PASS)
 
@@ -60,6 +63,7 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | functions_and_provider_scope.sql | provider sees only own customers/bookings; create_workspace; book_slot + double-book |
 | bookable_times.sql | hours, off, extra, bookings, buffer, group capacity, access, range limit |
 | book_service.sql | books free time, refuses taken/off-grid/outside/past/inactive, owner yes, provider no |
+| team_and_cancel.sql | add_member, workspace_team, cancel/reschedule with cut-off, own-provider and stranger rules |
 
 ## Known gaps
 
@@ -68,7 +72,8 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 - `add_member` cannot invite someone without a login yet.
 - No book-ahead window, cancel cut-off or deposit rules in the engine.
 - Fixed slot grid (length + buffer); no 15/30-minute option.
-- No cancel/reschedule function for new-style bookings with the 24h rule.
+- Cancel/reschedule do not notify anyone; the bot must message parent/tutor after a `cancelled`/`rescheduled` result.
+- Legacy slot-based bookings return `legacy` from the new cancel/reschedule; they go away when the bot is ported.
 - Tests are pasted by hand; no CI yet.
 - Demo data loader dropped; rewrite for pitches if wanted.
 
