@@ -154,7 +154,7 @@ begin
 end $$;
 
 -- 8. Functions (renamed, same behaviour, new names) ---------------------------
-drop function public.load_demo_data(uuid);   -- dev-only; referenced the old names
+drop function if exists public.load_demo_data(uuid);   -- dev-only; referenced the old names
 drop function public.create_centre(text);
 drop function public.add_member(uuid, text);
 drop function public.centre_team(uuid);

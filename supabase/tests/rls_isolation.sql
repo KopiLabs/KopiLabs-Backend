@@ -38,10 +38,11 @@ do $$ begin
   exception when insufficient_privilege then null; end;
 end $$;
 
--- Provider in A sees A's contacts but not the leads pipeline.
+-- Provider in A has no bookings yet, so sees no contacts and no leads pipeline.
+-- (Scoped access with bookings is covered in functions_and_provider_scope.sql.)
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a2"}';
 do $$ begin
-  if (select count(*) from public.contacts) <> 1 then raise exception 'FAIL: provider contact view'; end if;
+  if (select count(*) from public.contacts) <> 0 then raise exception 'FAIL: provider contact view'; end if;
   if (select count(*) from public.leads) <> 0 then raise exception 'FAIL: provider sees leads'; end if;
 end $$;
 
