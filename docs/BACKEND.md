@@ -79,7 +79,7 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 
 ## Next backend steps
 
-1. Cancel/reschedule with cancel cut-off (24h) for new bookings.
-2. Port the bot (`bot/`) from SQLite to Supabase using `bookable_times` + `book_service`.
+1. ~~Cancel/reschedule with cancel cut-off (24h)~~ done.
+2. Port the bot (`bot/`) from SQLite to Supabase using `bookable_times`, `book_service`, `cancel_service_booking`, `reschedule_booking`.
 3. Public booking-page endpoints (service role, per-workspace).
 4. Provider sign-up + profile; then frontend.
