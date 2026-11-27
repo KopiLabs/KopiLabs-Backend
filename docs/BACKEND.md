@@ -20,6 +20,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261127090000 | workspace_templates | yes | yes |
 | 20261127100000 | late_cancelled_status | yes | yes |
 | 20261127110000 | admin_can_add_members | yes | yes |
+| 20261127120000 | hardening | yes | yes |
 
 ## Tables
 
@@ -67,6 +68,7 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | bookable_times.sql | hours, off, extra, bookings, buffer, group capacity, access, range limit |
 | book_service.sql | books free time, refuses taken/off-grid/outside/past/inactive, owner yes, provider no |
 | team_and_cancel.sql | add_member, workspace_team, cancel/reschedule with cut-off, own-provider and stranger rules |
+| bookings_no_overlap.sql | exclusion constraint: partial/exact overlap refused, back-to-back and other providers fine, cancelled/late-cancelled/group seats do not block |
 | add_member_roles.sql | admin adds provider, not admin/owner; owner adds admin; solo refused; provider/stranger refused |
 | workspace_templates.sql | three templates: labels, starter services, subjects, solo provider, bad template refused |
 
@@ -89,9 +91,27 @@ Differences a bot builder should know about:
 | Singapore database | dev is Seoul | prod project in Singapore before real data |
 | Packages, invoices, HitPay, Inbox/conversations, tasks, automations, AI, matching | not built | later phases (blueprint leaves them out of Phase 0 too) |
 
+## Verification against industry practice (2026-11-27)
+
+Checked with the Supabase security + performance advisors on the dev project, Supabase's RLS performance guide, Postgres double-booking write-ups, and Cal.com / Calendly availability docs.
+
+| Area | Finding | Status |
+|---|---|---|
+| Double-booking | Standard practice is a DB exclusion constraint (`btree_gist` + `tstzrange`), not only a lock; our lock did not cover direct inserts by staff or the bot | **Fixed**: `bookings_no_overlap` (+ `exclusive` flag, false for group seats); lock kept for friendly `null` |
+| Availability model | Weekly schedule + date overrides + buffers matches Cal.com/Calendly. They also have minimum notice, booking window and a slot interval separate from duration | Logged below as gaps; not needed for the pilot |
+| Multi-tenant | One schema + `workspace_id` + RLS is the standard Supabase pattern | OK |
+| Unindexed foreign keys (17) | Policies and joins filter on them | **Fixed** |
+| `members_delete` re-evaluated `auth.uid()` per row | Advisor WARN | **Fixed** |
+| 11 SECURITY DEFINER functions callable by signed-in users via `/rest/v1/rpc/...` | Public-facing ones check access inside and are meant to be callable. The four helpers (`is_member/is_owner/is_staff/is_own_provider`) are not meant to be an API | Deferred: move helpers to a non-exposed `private` schema (needs every policy rewritten) |
+| 45 "multiple permissive policies" warnings | Staff + provider policies overlap; policies are not scoped `to authenticated` | Deferred: cleanup migration (performance only, not correctness) |
+| RLS policies call `is_member(workspace_id)` per row | Fine at pilot size; at scale switch to `workspace_id in (select ...)` sub-selects | Deferred until real data volume |
+| Bot uses the service role (bypasses RLS) | Tenant isolation then depends on the bot passing the right workspace. Safer: a `channels` table (workspace, channel type, encrypted token / Vault secret, webhook secret) and bot functions that resolve the workspace from the channel | **Add `channels` before the bot functions** (blueprint also requires encrypted channel tokens) |
+
 ## Known gaps
 
-- Real concurrency is untested: `book_service` relies on a per-provider advisory lock, but tests run in one session.
+- Real two-connection concurrency is still untested (tests run in one session); the exclusion constraint now guarantees no overlap regardless.
+- No minimum-notice, booking-window or slot-interval settings (Cal.com has all three); fixed grid for now.
+- Bookings inserted directly for a group service must set `exclusive = false`, or the constraint treats them as one-to-one.
 - `provider_services` does not check provider and service belong to the same workspace.
 - `add_member` cannot invite someone without a login yet.
 - No book-ahead window, cancel cut-off or deposit rules in the engine.
@@ -112,6 +132,6 @@ Split: Rif builds the backend; a friend builds the bot from the blueprint. Backe
 
 1. ~~Cancel/reschedule with cancel cut-off (24h)~~ done.
 2. ~~Templates (tuition/salon/clinic)~~ done.
-3. Bot + booking-page functions: get-or-create contact, list services/providers, my bookings, trial leads, reminders due, daily schedule, messages table ("talk to staff").
+3. `channels` table (workspace → bot/WhatsApp token via Supabase Vault, webhook secret), then bot + booking-page functions that resolve the workspace from the channel: get-or-create contact, list services/providers, my bookings, trial leads, reminders due, daily schedule, messages table ("talk to staff").
 4. Independent provider sign-up + profile (provider_profiles).
 5. Prod (Singapore) project, PDPA basics (consent per contact, audit log); then frontend.

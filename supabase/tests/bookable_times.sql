@@ -62,14 +62,14 @@ do $$ declare d date; d2 date; svc1 uuid := '50000000-0000-0000-0000-00000000000
   if r <> '09:00,10:30' then raise exception 'FAIL: buffer, got %', r; end if;
 
   -- Group class capacity 2: a booking at 09:00 leaves it open, a second closes it.
-  insert into public.bookings(workspace_id, provider_id, service_id, student_name, start_at, end_at)
+  insert into public.bookings(workspace_id, provider_id, service_id, student_name, start_at, end_at, exclusive)
     values ('10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000003', 'g1',
-            (d - 7 + time '09:00') at time zone 'Asia/Singapore', (d - 7 + time '10:00') at time zone 'Asia/Singapore');
+            (d - 7 + time '09:00') at time zone 'Asia/Singapore', (d - 7 + time '10:00') at time zone 'Asia/Singapore', false);
   r := pg_temp.times('50000000-0000-0000-0000-000000000003', d - 7);
   if r <> '09:00,10:00,11:00' then raise exception 'FAIL: group open after 1 of 2, got %', r; end if;
-  insert into public.bookings(workspace_id, provider_id, service_id, student_name, start_at, end_at)
+  insert into public.bookings(workspace_id, provider_id, service_id, student_name, start_at, end_at, exclusive)
     values ('10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000003', 'g2',
-            (d - 7 + time '09:00') at time zone 'Asia/Singapore', (d - 7 + time '10:00') at time zone 'Asia/Singapore');
+            (d - 7 + time '09:00') at time zone 'Asia/Singapore', (d - 7 + time '10:00') at time zone 'Asia/Singapore', false);
   r := pg_temp.times('50000000-0000-0000-0000-000000000003', d - 7);
   if r <> '10:00,11:00' then raise exception 'FAIL: group full, got %', r; end if;
 
