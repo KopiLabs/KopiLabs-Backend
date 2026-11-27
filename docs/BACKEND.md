@@ -19,6 +19,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261126110000 | cancel_reschedule | yes | yes |
 | 20261127090000 | workspace_templates | yes | yes |
 | 20261127100000 | late_cancelled_status | yes | yes |
+| 20261127110000 | admin_can_add_members | yes | yes |
 
 ## Tables
 
@@ -48,7 +49,7 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 |---|---|---|---|---|
 | is_member / is_owner / is_staff / is_own_provider | access helpers used by RLS | authenticated, service | via RLS tests | n/a |
 | create_workspace(name, type, template) | new workspace + owner; template (tuition/salon/clinic) sets labels + starter services (4/3/3); solo also gets a provider offering them all; rejects unknown type/template | authenticated | yes | todo |
-| add_member(workspace, email, role) | add an existing login as admin/provider | owner | yes | todo |
+| add_member(workspace, email, role) | add an existing login; owner/admin add providers, only owner adds admins; solo workspaces refuse | owner, admin | yes | todo |
 | workspace_team(workspace) | list team with emails | owner/admin | yes | todo |
 | bookable_times(service, from, to, provider?) | free start times from hours, leave, bookings, buffer, capacity | members, service role | yes | todo |
 | book_service(service, provider, start, student…) | books a free time, returns id or null; locks per provider | owner/admin, service role | yes (sequential) | todo |
@@ -66,6 +67,7 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | bookable_times.sql | hours, off, extra, bookings, buffer, group capacity, access, range limit |
 | book_service.sql | books free time, refuses taken/off-grid/outside/past/inactive, owner yes, provider no |
 | team_and_cancel.sql | add_member, workspace_team, cancel/reschedule with cut-off, own-provider and stranger rules |
+| add_member_roles.sql | admin adds provider, not admin/owner; owner adds admin; solo refused; provider/stranger refused |
 | workspace_templates.sql | three templates: labels, starter services, subjects, solo provider, bad template refused |
 
 ## Blueprint alignment (checked 2026-11-27 against docs/blueprint-v1.pdf)
@@ -77,7 +79,7 @@ Differences a bot builder should know about:
 | Blueprint says | Built | Plan |
 |---|---|---|
 | `members, roles` tables, editable roles | fixed 3 roles in a check constraint, no `roles` table | later (custom roles); bot only needs owner/admin/provider |
-| Invite by email (owner or admin, p.3) but Settings is owner-only (p.3 table) | `add_member` owner-only, existing logins only | **blueprint contradicts itself; decide who invites**; email invite later |
+| Invite by email (owner or admin, p.3) but Settings is owner-only (p.3 table) | **Decided 2026-11-27: owner or admin can add providers; only the owner adds admins; solo has no team.** Existing logins only | email invite later |
 | `contact_links` typed links | only `contacts.parent_id` | later |
 | Pipelines + editable stages (open/won/lost) | `leads` with 5 fixed stages | leads module |
 | Rules: book-ahead window, deposit | cancel cut-off and buffer only | when booking page needs them |
