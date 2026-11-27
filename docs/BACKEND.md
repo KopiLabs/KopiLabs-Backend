@@ -18,6 +18,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261126100000 | book_service | yes | yes |
 | 20261126110000 | cancel_reschedule | yes | yes |
 | 20261127090000 | workspace_templates | yes | yes |
+| 20261127100000 | late_cancelled_status | yes | yes |
 
 ## Tables
 
@@ -66,6 +67,25 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | book_service.sql | books free time, refuses taken/off-grid/outside/past/inactive, owner yes, provider no |
 | team_and_cancel.sql | add_member, workspace_team, cancel/reschedule with cut-off, own-provider and stranger rules |
 | workspace_templates.sql | three templates: labels, starter services, subjects, solo provider, bad template refused |
+
+## Blueprint alignment (checked 2026-11-27 against docs/blueprint-v1.pdf)
+
+Matches: workspaces (type/template/plan/labels/branding/rules in `settings`), members with a role per workspace and one login in many workspaces, providers/services/availability/bookings, group capacity, buffer, 24h cancel cut-off, owner/admin/provider permissions (provider sees only own customers/bookings, leads owner/admin only, settings owner only), solo provider = owner + provider, three templates, Singapore timezone default, attendance values (late_cancelled added 2026-11-27).
+
+Differences a bot builder should know about:
+
+| Blueprint says | Built | Plan |
+|---|---|---|
+| `members, roles` tables, editable roles | fixed 3 roles in a check constraint, no `roles` table | later (custom roles); bot only needs owner/admin/provider |
+| Invite by email (owner or admin, p.3) but Settings is owner-only (p.3 table) | `add_member` owner-only, existing logins only | **blueprint contradicts itself; decide who invites**; email invite later |
+| `contact_links` typed links | only `contacts.parent_id` | later |
+| Pipelines + editable stages (open/won/lost) | `leads` with 5 fixed stages | leads module |
+| Rules: book-ahead window, deposit | cancel cut-off and buffer only | when booking page needs them |
+| Slots replaced by availability | old `slots` table still exists (legacy bot only) | drop after bot port |
+| Super-admin view, logged access | not built | Core platform, before first client |
+| Audit log, consent per contact, export/delete, encrypted channel tokens | not built | PDPA step, before first paying client |
+| Singapore database | dev is Seoul | prod project in Singapore before real data |
+| Packages, invoices, HitPay, Inbox/conversations, tasks, automations, AI, matching | not built | later phases (blueprint leaves them out of Phase 0 too) |
 
 ## Known gaps
 
