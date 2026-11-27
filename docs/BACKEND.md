@@ -21,6 +21,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261127100000 | late_cancelled_status | yes | yes |
 | 20261127110000 | admin_can_add_members | yes | yes |
 | 20261127120000 | hardening | yes | yes |
+| 20261127130000 | channels | yes | yes |
 
 ## Tables
 
@@ -34,6 +35,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | availability_rules | weekly hours per provider | members read; owner/admin or that provider write | todo |
 | availability_exceptions | leave (`off`) and extra hours | same as rules | todo |
 | contacts | parents/students | owner/admin all; provider reads only customers they have bookings with | todo |
+| channels | a workspace's Telegram/WhatsApp/Instagram connection: type, external id (bot id / phone_number_id / page id), status. Token lives in Vault; webhook secret and secret ref are hidden from browser roles (column grants) | owner/admin read the safe columns; writes only via functions; service role all | todo (Settings → Channels) |
 | leads | pipeline | owner/admin only | later |
 | bookings | lessons: service + provider + time | owner/admin all; provider reads/updates own | todo |
 | slots | old hand-posted slots (bot only, going away in week 3) | members | — |
@@ -54,6 +56,10 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | workspace_team(workspace) | list team with emails | owner/admin | yes | todo |
 | bookable_times(service, from, to, provider?) | free start times from hours, leave, bookings, buffer, capacity | members, service role | yes | todo |
 | book_service(service, provider, start, student…) | books a free time, returns id or null; locks per provider | owner/admin, service role | yes (sequential) | todo |
+| set_channel(workspace, type, external_id, token) | owner connects a channel; stores token in Vault; reconnect updates in place; refuses a channel already used by another workspace; Telegram bot id must match the token | owner | yes | todo |
+| remove_channel(channel) | owner disconnects; deletes the row and the Vault secret | owner | yes | todo |
+| resolve_channel(type, external_id) | **bot**: incoming chat → channel id, workspace id, webhook secret (active channels only) | service role only | yes | n/a (bot) |
+| get_channel_token(channel) | **bot**: decrypted token (active channels only) | service role only | yes | n/a (bot) |
 | book_slot(slot, …) | legacy: books an old hand-posted slot | authenticated, service | yes | — |
 | cancel_booking(booking, reopen) | legacy: cancels slot-based booking, reopens the slot | authenticated, service | no | — |
 | cancel_service_booking(booking, enforce_cutoff) | cancels; customers (service role) blocked inside the cut-off (default 24h); staff and the booking's own provider never blocked. Returns cancelled/too_late/not_found/legacy | owner/admin, own provider, service role | yes | todo |
@@ -68,6 +74,7 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | bookable_times.sql | hours, off, extra, bookings, buffer, group capacity, access, range limit |
 | book_service.sql | books free time, refuses taken/off-grid/outside/past/inactive, owner yes, provider no |
 | team_and_cancel.sql | add_member, workspace_team, cancel/reschedule with cut-off, own-provider and stranger rules |
+| channels.sql | owner-only connect, reconnect in place, secrets hidden from browser roles, no hijack across workspaces, service-role resolve/token, disabled channel inert, remove deletes the Vault secret |
 | bookings_no_overlap.sql | exclusion constraint: partial/exact overlap refused, back-to-back and other providers fine, cancelled/late-cancelled/group seats do not block |
 | add_member_roles.sql | admin adds provider, not admin/owner; owner adds admin; solo refused; provider/stranger refused |
 | workspace_templates.sql | three templates: labels, starter services, subjects, solo provider, bad template refused |
@@ -132,6 +139,6 @@ Split: Rif builds the backend; a friend builds the bot from the blueprint. Backe
 
 1. ~~Cancel/reschedule with cancel cut-off (24h)~~ done.
 2. ~~Templates (tuition/salon/clinic)~~ done.
-3. `channels` table (workspace → bot/WhatsApp token via Supabase Vault, webhook secret), then bot + booking-page functions that resolve the workspace from the channel: get-or-create contact, list services/providers, my bookings, trial leads, reminders due, daily schedule, messages table ("talk to staff").
+3. ~~`channels` table (Vault tokens, resolve workspace from channel)~~ done. Next: bot + booking-page functions, all keyed by the workspace that `resolve_channel` returns: get-or-create contact, list services/providers, my bookings, trial leads, reminders due, daily schedule, messages table ("talk to staff").
 4. Independent provider sign-up + profile (provider_profiles).
 5. Prod (Singapore) project, PDPA basics (consent per contact, audit log); then frontend.
