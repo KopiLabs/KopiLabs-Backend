@@ -17,6 +17,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261126090000 | bookable_times | yes | yes |
 | 20261126100000 | book_service | yes | yes |
 | 20261126110000 | cancel_reschedule | yes | yes |
+| 20261127090000 | workspace_templates | yes | yes |
 
 ## Tables
 
@@ -45,7 +46,7 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | Function | What it does | Callable by | Tested | UI |
 |---|---|---|---|---|
 | is_member / is_owner / is_staff / is_own_provider | access helpers used by RLS | authenticated, service | via RLS tests | n/a |
-| create_workspace(name, type, template) | new workspace + owner; solo also gets a provider row | authenticated | yes | todo |
+| create_workspace(name, type, template) | new workspace + owner; template (tuition/salon/clinic) sets labels + starter services (4/3/3); solo also gets a provider offering them all; rejects unknown type/template | authenticated | yes | todo |
 | add_member(workspace, email, role) | add an existing login as admin/provider | owner | yes | todo |
 | workspace_team(workspace) | list team with emails | owner/admin | yes | todo |
 | bookable_times(service, from, to, provider?) | free start times from hours, leave, bookings, buffer, capacity | members, service role | yes | todo |
@@ -64,6 +65,7 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | bookable_times.sql | hours, off, extra, bookings, buffer, group capacity, access, range limit |
 | book_service.sql | books free time, refuses taken/off-grid/outside/past/inactive, owner yes, provider no |
 | team_and_cancel.sql | add_member, workspace_team, cancel/reschedule with cut-off, own-provider and stranger rules |
+| workspace_templates.sql | three templates: labels, starter services, subjects, solo provider, bad template refused |
 
 ## Known gaps
 
@@ -77,9 +79,17 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 - Tests are pasted by hand; no CI yet.
 - Demo data loader dropped; rewrite for pitches if wanted.
 
+## Deferred until the frontend flow is known
+
+- Auto-ping admin when a customer hits `too_late` (so staff see the attempt without the parent tapping "Talk to staff").
+- No-show / late-cancel fees (salon template).
+
 ## Next backend steps
 
+Split: Rif builds the backend; a friend builds the bot from the blueprint. Backend first; the bot contract is generated from this list afterwards.
+
 1. ~~Cancel/reschedule with cancel cut-off (24h)~~ done.
-2. Port the bot (`bot/`) from SQLite to Supabase using `bookable_times`, `book_service`, `cancel_service_booking`, `reschedule_booking`.
-3. Public booking-page endpoints (service role, per-workspace).
-4. Provider sign-up + profile; then frontend.
+2. ~~Templates (tuition/salon/clinic)~~ done.
+3. Bot + booking-page functions: get-or-create contact, list services/providers, my bookings, trial leads, reminders due, daily schedule, messages table ("talk to staff").
+4. Independent provider sign-up + profile (provider_profiles).
+5. Prod (Singapore) project, PDPA basics (consent per contact, audit log); then frontend.
