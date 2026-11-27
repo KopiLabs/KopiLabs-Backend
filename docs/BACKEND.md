@@ -22,12 +22,13 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261127110000 | admin_can_add_members | yes | yes |
 | 20261127120000 | hardening | yes | yes |
 | 20261127130000 | channels | yes | yes |
+| 20261128090000 | main_bot_routing | yes | yes |
 
 ## Tables
 
 | Table | Holds | Who can touch it (RLS) | UI |
 |---|---|---|---|
-| workspaces | business or solo provider: type, template, plan, labels, branding, settings | members read; owner updates | todo |
+| workspaces | business or solo provider: type, template, plan, labels, branding, settings, `slug` (public handle, unique, auto-made from the name), `listed` (opt-in to bot search), tutor/admin unlock codes (unique, hidden from browser roles) | members read safe columns; owner updates safe columns only (not plan/type/template/codes). **Frontend must select explicit columns, not `*`** | todo |
 | members | login ↔ workspace with role owner/admin/provider | members read; owner deletes others | todo |
 | providers | tutors/stylists; optional `user_id` login link | members | todo |
 | services | what is sold: length, price, buffer, capacity, mode | members read; owner/admin write | todo |
@@ -35,7 +36,9 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | availability_rules | weekly hours per provider | members read; owner/admin or that provider write | todo |
 | availability_exceptions | leave (`off`) and extra hours | same as rules | todo |
 | contacts | parents/students | owner/admin all; provider reads only customers they have bookings with | todo |
-| channels | a workspace's Telegram/WhatsApp/Instagram connection: type, external id (bot id / phone_number_id / page id), status. Token lives in Vault; webhook secret and secret ref are hidden from browser roles (column grants) | owner/admin read the safe columns; writes only via functions; service role all | todo (Settings → Channels) |
+| chat_links | which business each chat on the shared bot is talking to, as parent/tutor/admin; one current business per chat | service role only | n/a (bot) |
+| code_attempts | failed unlock attempts (5 per chat per 15 min) | service role only | n/a (bot) |
+| channels | a workspace's Telegram/WhatsApp/Instagram connection (`workspace_id` null = the shared Kopi Labs bot): type, external id (bot id / phone_number_id / page id), status. Token lives in Vault; webhook secret and secret ref are hidden from browser roles (column grants) | owner/admin read the safe columns; writes only via functions; service role all | todo (Settings → Channels) |
 | leads | pipeline | owner/admin only | later |
 | bookings | lessons: service + provider + time | owner/admin all; provider reads/updates own | todo |
 | slots | old hand-posted slots (bot only, going away in week 3) | members | — |
@@ -60,6 +63,13 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | remove_channel(channel) | owner disconnects; deletes the row and the Vault secret | owner | yes | todo |
 | resolve_channel(type, external_id) | **bot**: incoming chat → channel id, workspace id, webhook secret (active channels only) | service role only | yes | n/a (bot) |
 | get_channel_token(channel) | **bot**: decrypted token (active channels only) | service role only | yes | n/a (bot) |
+| workspace_codes(workspace) | tutor code for owner/admin; admin code for owner only | owner, admin | yes | todo (Settings → Team) |
+| rotate_workspace_codes(workspace) | owner replaces both codes with fresh random ones | owner | yes | todo |
+| register_platform_channel(type, external_id, token) | registers the shared Kopi Labs bot (no workspace); token in Vault | service role only | yes | n/a (ops) |
+| route_chat(type, external_id, chat_id, start_param?) | **bot, every new message**: which business is this chat for? returns `workspace` (id, name, role), `ask`, or `unknown_channel`. Order: business's own bot > deep link slug > remembered > ask | service role only | yes | n/a (bot) |
+| search_workspaces(query) | listed businesses by name/slug (min 2 letters, max 5) | service role only | yes | n/a (bot) |
+| choose_workspace(channel, chat_id, slug) | chat picks a business on the shared bot (works for unlisted slugs); refused on a business's own bot | service role only | yes | n/a (bot) |
+| unlock_role(channel, chat_id, code) | tutor/admin code → links the chat as tutor/admin; never downgrades; 5 wrong tries lock the chat for 15 min | service role only | yes | n/a (bot) |
 | book_slot(slot, …) | legacy: books an old hand-posted slot | authenticated, service | yes | — |
 | cancel_booking(booking, reopen) | legacy: cancels slot-based booking, reopens the slot | authenticated, service | no | — |
 | cancel_service_booking(booking, enforce_cutoff) | cancels; customers (service role) blocked inside the cut-off (default 24h); staff and the booking's own provider never blocked. Returns cancelled/too_late/not_found/legacy | owner/admin, own provider, service role | yes | todo |
@@ -74,6 +84,7 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | bookable_times.sql | hours, off, extra, bookings, buffer, group capacity, access, range limit |
 | book_service.sql | books free time, refuses taken/off-grid/outside/past/inactive, owner yes, provider no |
 | team_and_cancel.sql | add_member, workspace_team, cancel/reschedule with cut-off, own-provider and stranger rules |
+| main_bot_routing.sql | slugs + constraints, deep link / remembered / ask routing, listed vs unlisted search, switching, role never downgraded, unlock + lockout, business-bot ignores start param, no plan self-upgrade, codes hidden, rotation |
 | channels.sql | owner-only connect, reconnect in place, secrets hidden from browser roles, no hijack across workspaces, service-role resolve/token, disabled channel inert, remove deletes the Vault secret |
 | bookings_no_overlap.sql | exclusion constraint: partial/exact overlap refused, back-to-back and other providers fine, cancelled/late-cancelled/group seats do not block |
 | add_member_roles.sql | admin adds provider, not admin/owner; owner adds admin; solo refused; provider/stranger refused |
@@ -98,6 +109,16 @@ Differences a bot builder should know about:
 | Singapore database | dev is Seoul | prod project in Singapore before real data |
 | Packages, invoices, HitPay, Inbox/conversations, tasks, automations, AI, matching | not built | later phases (blueprint leaves them out of Phase 0 too) |
 
+## Decisions log
+
+| Date | Decision | Differs from blueprint? |
+|---|---|---|
+| 2026-11-27 | Owner **or admin** can add providers; only owner adds admins; solo workspaces have no team | Resolves a blueprint contradiction |
+| 2026-11-28 | **One shared Kopi Labs bot** for all customers (plus optional per-business bots). Customer arrives via a business deep link (`?start=<slug>`), is remembered, or picks/searches a business. Tutors/admins unlock with codes | **Yes**: blueprint says each business connects its own bot; shared bot only for match requests. **Tell the bot builder.** |
+| 2026-11-28 | Door with no business = "find me a tutor" (matching, January): short quiz (subject, level, area/online; then budget, times, goal, group/1-to-1), shortlist, parent picks. Naming a company skips the quiz | Extends blueprint matching |
+| 2026-11-28 | Company tutors may appear in matching **only if the company and the tutor opt in**, same scoring as independents, labelled with the company name, company accepts the request first | Extends blueprint (matching was independents only) |
+| 2026-11-28 | Monetisation of company referrals: **undecided** (options: free perk, small referral fee, higher plans only). Think before January | Open |
+
 ## Verification against industry practice (2026-11-27)
 
 Checked with the Supabase security + performance advisors on the dev project, Supabase's RLS performance guide, Postgres double-booking write-ups, and Cal.com / Calendly availability docs.
@@ -115,6 +136,11 @@ Checked with the Supabase security + performance advisors on the dev project, Su
 | Bot uses the service role (bypasses RLS) | Tenant isolation then depends on the bot passing the right workspace. Safer: a `channels` table (workspace, channel type, encrypted token / Vault secret, webhook secret) and bot functions that resolve the workspace from the channel | **Add `channels` before the bot functions** (blueprint also requires encrypted channel tokens) |
 
 ## Known gaps
+
+- Phone-number match on the shared bot ("are you a parent at X?") not built; needs phone normalisation and a confirm step.
+- Unlock codes are shared secrets in a chat: anyone holding the admin code gets admin in the bot. Rotation exists; per-person invites would be stronger.
+- A tutor code identifies the workspace but not *which* tutor; the bot still needs "which tutor are you?" (to be built with the tutor flow).
+- Tutor and admin codes of different workspaces could in theory collide across columns (each column is unique; astronomically unlikely with 10 random chars, older 8-char codes less so). Rotate codes on existing workspaces.
 
 - Real two-connection concurrency is still untested (tests run in one session); the exclusion constraint now guarantees no overlap regardless.
 - No minimum-notice, booking-window or slot-interval settings (Cal.com has all three); fixed grid for now.
