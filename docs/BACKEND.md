@@ -23,6 +23,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261127120000 | hardening | yes | yes |
 | 20261127130000 | channels | yes | yes |
 | 20261128090000 | main_bot_routing | yes | yes |
+| 20261128100000 | bot_parent_functions | yes | yes |
 
 ## Tables
 
@@ -35,7 +36,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | provider_services | who delivers which service | members read; owner/admin write | todo |
 | availability_rules | weekly hours per provider | members read; owner/admin or that provider write | todo |
 | availability_exceptions | leave (`off`) and extra hours | same as rules | todo |
-| contacts | parents/students | owner/admin all; provider reads only customers they have bookings with | todo |
+| contacts | parents/students; `consent_at` = PDPA consent time (set by the bot after the privacy notice) | owner/admin all; provider reads only customers they have bookings with | todo |
 | chat_links | which business each chat on the shared bot is talking to, as parent/tutor/admin; one current business per chat | service role only | n/a (bot) |
 | code_attempts | failed unlock attempts (5 per chat per 15 min) | service role only | n/a (bot) |
 | channels | a workspace's Telegram/WhatsApp/Instagram connection (`workspace_id` null = the shared Kopi Labs bot): type, external id (bot id / phone_number_id / page id), status. Token lives in Vault; webhook secret and secret ref are hidden from browser roles (column grants) | owner/admin read the safe columns; writes only via functions; service role all | todo (Settings → Channels) |
@@ -70,6 +71,16 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | search_workspaces(query) | listed businesses by name/slug (min 2 letters, max 5) | service role only | yes | n/a (bot) |
 | choose_workspace(channel, chat_id, slug) | chat picks a business on the shared bot (works for unlisted slugs); refused on a business's own bot | service role only | yes | n/a (bot) |
 | unlock_role(channel, chat_id, code) | tutor/admin code → links the chat as tutor/admin; never downgrades; 5 wrong tries lock the chat for 15 min | service role only | yes | n/a (bot) |
+| **Parent bot functions** (all service role only; every one takes the workspace id from `route_chat` and re-checks that contact/service/provider/booking belong to it) | | | | |
+| bot_get_or_create_contact(workspace, channel, chat_id, name?, phone?) | parent contact for a chat; same chat = same contact; fills placeholder name/empty phone only; separate per business | service role | yes | n/a (bot) |
+| bot_record_consent(workspace, contact) | records PDPA consent once (keeps first timestamp) | service role | yes | n/a (bot) |
+| bot_list_services(workspace) / bot_list_providers(workspace, service) | active services; providers offering one | service role | yes | n/a (bot) |
+| bot_available_times(workspace, service, from, to, provider?) | free times with provider names, from `bookable_times` | service role | yes | n/a (bot) |
+| bot_book(workspace, contact, service, provider, start, student_name, level?, mode?) | creates/reuses the student contact linked to the parent, books via `book_service` (source 'bot'); returns id or null if the time went | service role | yes | n/a (bot) |
+| bot_my_bookings(workspace, contact) | parent's upcoming confirmed bookings | service role | yes | n/a (bot) |
+| bot_cancel(workspace, contact, booking) / bot_reschedule(workspace, contact, booking, new_start) | own bookings only; 24h cut-off applies; results cancelled/rescheduled/too_late/unavailable/not_found/legacy | service role | yes | n/a (bot) |
+| bot_create_lead(workspace, contact, parent_name, student_name, phone, level?, subject?, preferred_time?) | free-trial sign-up becomes a lead (source bot, stage new) | service role | yes | n/a (bot) |
+| bot_notify_targets(workspace) | admin chats to alert about bookings, cancellations, leads, messages | service role | yes | n/a (bot) |
 | book_slot(slot, …) | legacy: books an old hand-posted slot | authenticated, service | yes | — |
 | cancel_booking(booking, reopen) | legacy: cancels slot-based booking, reopens the slot | authenticated, service | no | — |
 | cancel_service_booking(booking, enforce_cutoff) | cancels; customers (service role) blocked inside the cut-off (default 24h); staff and the booking's own provider never blocked. Returns cancelled/too_late/not_found/legacy | owner/admin, own provider, service role | yes | todo |
@@ -84,6 +95,7 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | bookable_times.sql | hours, off, extra, bookings, buffer, group capacity, access, range limit |
 | book_service.sql | books free time, refuses taken/off-grid/outside/past/inactive, owner yes, provider no |
 | team_and_cancel.sql | add_member, workspace_team, cancel/reschedule with cut-off, own-provider and stranger rules |
+| bot_parent_functions.sql | contacts reuse/isolation, consent, services/times scoping, booking + student contact, double-book, foreign contact/service/provider refused, my bookings, cancel/reschedule ownership + cut-off, leads, notify targets, signed-in users blocked |
 | main_bot_routing.sql | slugs + constraints, deep link / remembered / ask routing, listed vs unlisted search, switching, role never downgraded, unlock + lockout, business-bot ignores start param, no plan self-upgrade, codes hidden, rotation |
 | channels.sql | owner-only connect, reconnect in place, secrets hidden from browser roles, no hijack across workspaces, service-role resolve/token, disabled channel inert, remove deletes the Vault secret |
 | bookings_no_overlap.sql | exclusion constraint: partial/exact overlap refused, back-to-back and other providers fine, cancelled/late-cancelled/group seats do not block |
@@ -165,6 +177,6 @@ Split: Rif builds the backend; a friend builds the bot from the blueprint. Backe
 
 1. ~~Cancel/reschedule with cancel cut-off (24h)~~ done.
 2. ~~Templates (tuition/salon/clinic)~~ done.
-3. ~~`channels` table (Vault tokens, resolve workspace from channel)~~ done. Next: bot + booking-page functions, all keyed by the workspace that `resolve_channel` returns: get-or-create contact, list services/providers, my bookings, trial leads, reminders due, daily schedule, messages table ("talk to staff").
+3. ~~`channels` table (Vault tokens, resolve workspace from channel)~~ done. ~~Shared-bot routing~~ done. ~~Parent bot functions (contact, consent, services, times, book, my bookings, cancel/reschedule, lead, notify targets)~~ done. Next: staff side of the bot: messages table ("Talk to staff" + admin replies), tutor flow (which tutor am I, post weekly hours / days off, my week, tutor cancels so the parent is told), reminders due (24h and 2h, parent and tutor) + mark sent, daily schedule for admin and tutors.
 4. Independent provider sign-up + profile (provider_profiles).
 5. Prod (Singapore) project, PDPA basics (consent per contact, audit log); then frontend.
