@@ -18,7 +18,7 @@ Content-Type: application/json
 ```
 
 - Table results come back as a JSON array of rows (empty array = nothing). Scalar results come back as the bare JSON value (`null` allowed). `void` functions return nothing.
-- A function that refuses raises an error: HTTP 400 with `{"message": "<text>"}`. The messages listed per function are stable and safe to match on.
+- A function that refuses raises an error: JSON `{"code", "message", "details", "hint"}`. Our own refusals come back as HTTP **400** with the `message` listed per function (stable, safe to match on). Database constraint errors (for example passing an id that does not exist, or a bad weekday in tutor hours) come back as **409** or **400** with a Postgres message; treat any non-2xx as a failure and do not show the raw text to a parent. An anon or logged-in-user key gets **401** `permission denied for function …`: these functions are for the service role only.
 - Dates are `YYYY-MM-DD`, times `HH:MM`, timestamps ISO-8601 with offset (`2026-12-07T16:00:00+08:00`). All businesses default to `Asia/Singapore`; times returned are UTC instants, convert with the workspace `timezone` from `bot_get_info`.
 - Pass only the parameters you need; ones marked `?` have defaults.
 
@@ -31,11 +31,31 @@ bash supabase/run_tests.sh   # optional: runs all SQL tests, expects PASS for ea
 Put `SUPABASE_URL=http://127.0.0.1:54321` and the service role key in `bot/.env` (see `bot/.env.example`).
 The seed gives you: business **bright-minds** (listed; tutor code `TUTOR2027`, admin code `ADMIN2027`; 3 tutors, 4 services, hours Mon–Fri 15:00–20:00 and Sat 09:00–13:00, FAQ), business **glow-salon** (unlisted), and a shared bot registered as Telegram bot id `123456789` with a fake token.
 
+### Example (Python, uses `httpx` which is already in `bot/requirements.txt`)
+
+```python
+import os, httpx
+BASE = os.environ["SUPABASE_URL"] + "/rest/v1/rpc/"
+H = {"apikey": os.environ["SUPABASE_SERVICE_ROLE_KEY"],
+     "Authorization": "Bearer " + os.environ["SUPABASE_SERVICE_ROLE_KEY"], "Content-Type": "application/json"}
+
+def rpc(fn, **params):
+    r = httpx.post(BASE + fn, headers=H, json=params, timeout=15)
+    if r.status_code >= 300:
+        raise RuntimeError(f"{fn}: {r.status_code} {r.json().get('message')}")
+    return r.json() if r.content else None
+
+route = rpc("route_chat", p_type="telegram", p_external_id="123456789", p_chat_id="42", p_start_param="bright-minds")[0]
+# -> {"mode": "workspace", "workspace_id": "...", "channel_id": "...", "role": "parent", "workspace_name": "Bright Minds Learning Centre"}
+```
+The calls in this file were checked against the real local HTTP API (arrays, scalars, 400 messages, 401 for the anon key).
+
 ## 2. The model in one minute
 
 - **Workspace** = one business (or one solo tutor). Every call below is scoped to a workspace id.
 - **One shared Kopi Labs bot** serves all customers (decision 2026-11-28). A business can also connect its own bot (`channels` with a workspace); both work with the same calls.
 - **Contact** = a parent (kind `parent`) or a student linked to a parent. **Provider** = tutor/stylist/practitioner. **Service** = what is booked. **Booking** = service + provider + time.
+- **Subjects and levels are part of the service, not separate filters.** A tuition centre defines services like "Primary Maths 60 min" or "Sec English 90 min" (the seed has generic ones), and `bot_list_providers(service)` returns the tutors who deliver that service. So the parent flow is: pick a service -> pick a tutor (or "anyone") -> pick a time. The old prototype's subject -> level -> tutor steps map onto choosing the service. The parent's level is passed to `bot_book` as free text and saved on the student.
 - **Roles in a chat**: `parent` (default), `tutor` (after the tutor code), `admin` (after the admin code). A chat can hold a different role in different businesses.
 - The bot is **stateless about the business**: call `route_chat` on every incoming message; it tells you the workspace and role. Conversation steps (which question you are on) are yours to keep, in memory or your own storage.
 - **Two-way safety**: every function re-checks that the contact/service/provider/booking you pass belongs to the workspace you pass. A mismatch returns `null`/`not_found` or raises `Unknown …`; it never touches another business.

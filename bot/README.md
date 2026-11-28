@@ -1,3 +1,5 @@
+> **Old prototype (single centre, SQLite).** Kept as a reference for conversation flows, wording and the scripted tests. The new bot is built against the Supabase backend: read `/CLAUDE.md` and `/docs/BOT_CONTRACT.md` first.
+
 # Kopi Labs — Tuition Centre Bot
 
 A chat assistant for tuition centres that runs on **Telegram** and **WhatsApp** from one codebase.
