@@ -14,6 +14,9 @@ insert into public.members(workspace_id, user_id, role) values
   ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a2', 'admin'),
   ('10000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000b1', 'owner');
 
+-- The shared bot, registered the way operations would (no workspace).
+select public.register_platform_channel('telegram', '888', '888:AAFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE1');
+
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1"}';
 do $$ declare c uuid; c2 uuid; begin
@@ -33,6 +36,10 @@ do $$ declare c uuid; c2 uuid; begin
   begin perform public.set_channel('10000000-0000-0000-0000-00000000000a', 'telegram', '999', '123456789:AAFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE1');
     raise exception 'FAIL: mismatched bot id accepted';
   exception when raise_exception then if sqlerrm not like 'Telegram bot id%' then raise; end if; end;
+  -- The shared Kopi Labs bot (no workspace) cannot be taken over or have its token replaced by a business owner.
+  begin perform public.set_channel('10000000-0000-0000-0000-00000000000a', 'telegram', '888', '888:AAFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE9');
+    raise exception 'FAIL: owner took over the shared bot';
+  exception when raise_exception then if sqlerrm not like 'This channel is already%' then raise; end if; end;
 end $$;
 
 -- Admin cannot connect; stranger sees nothing.
@@ -79,7 +86,8 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1"}';
 do $$ begin perform public.remove_channel(current_setting('test.channel')::uuid); end $$;
 reset role;
 do $$ begin
-  if (select count(*) from public.channels) <> 0 then raise exception 'FAIL: channel not removed'; end if;
+  if (select count(*) from public.channels where workspace_id is not null) <> 0 then raise exception 'FAIL: channel not removed'; end if;
+  if (select count(*) from public.channels where workspace_id is null and external_id = '888') <> 1 then raise exception 'FAIL: shared bot was touched'; end if;
   if exists (select 1 from vault.secrets where name = 'channel:telegram:123456789') then raise exception 'FAIL: vault secret left behind'; end if;
 end $$;
 

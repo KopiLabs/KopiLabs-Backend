@@ -26,6 +26,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261128100000 | bot_parent_functions | yes | yes |
 | 20261128110000 | bot_staff_side | yes | yes |
 | 20261128120000 | bot_reminders_summaries | yes | yes |
+| 20261128130000 | fix_set_channel_platform | yes | yes |
 
 ## Tables
 
@@ -166,13 +167,13 @@ Checked with the Supabase security + performance advisors on the dev project, Su
 
 ## Known gaps
 
-- **Not yet proven: replaying every migration from an empty database.** Migrations were applied one by one to the dev project and each tested, but `supabase db reset` on a clean local stack has not been run (Docker was not running). The `kopi_hub_demo_data` migration is deliberately absent from the repo (a later migration drops its function with `if exists`). First thing a new developer or CI should do: `supabase start && supabase db reset && bash supabase/run_tests.sh`.
-- `supabase/run_tests.sh` and `supabase/config.toml` were written without the CLI available and are untested.
+- **Replay from scratch is proven (2026-11-28):** on a clean local Supabase (`supabase start`, `supabase db reset`) all 17 migrations apply in order, the seed loads, and `bash supabase/run_tests.sh` passes all 13 test files, run whole in one go. The `kopi_hub_demo_data` migration is deliberately absent from the repo (a later migration drops its function with `if exists`). The hosted dev project is Seoul and dev-only.
+- Security bug found by that replay and fixed in `20261128130000`: `set_channel` let a business owner overwrite the shared bot's token (NULL comparison). The `channels.sql` test now covers it.
 - Alerts only fire for changes made through the functions (bot, cancel/reschedule) and for inserts; staff editing a booking's time directly in the CRM does not alert anyone yet.
 - Tutor identity in the bot is "whoever has the tutor code picks their name".
 - The morning-schedule test only meaningfully checks one business; the other-business case has no admin chat so it passes trivially.
+- Tests run only by hand (`run_tests.sh`); no CI yet. Only the Windows + Docker Desktop path was exercised.
 - Seed businesses are inserted directly, so only `bright-minds` has the full `settings` keys.
-- Several of the older test files were last run in trimmed form after the cancel/reschedule change (the changed functions were re-tested; the whole suite has not been run end to end in one go).
 
 - Phone-number match on the shared bot ("are you a parent at X?") not built; needs phone normalisation and a confirm step.
 - Unlock codes are shared secrets in a chat: anyone holding the admin code gets admin in the bot. Rotation exists; per-person invites would be stronger.
