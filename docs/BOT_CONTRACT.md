@@ -1,0 +1,131 @@
+# Bot contract
+
+Everything the bot may ask the backend to do, and what comes back. The bot never touches tables directly and never
+writes SQL: it calls these functions over HTTP. If you need something that is not here, ask Rif to add it.
+Written from the migrations in `supabase/migrations/` (up to `20261128120000`). Where this file and `BACKEND.md` differ, the migrations win.
+
+## 1. Connecting
+
+Every function is called as an RPC over HTTP with the **service role key** (server side only, never in a browser, never in git):
+
+```
+POST {SUPABASE_URL}/rest/v1/rpc/<function_name>
+apikey: <SERVICE_ROLE_KEY>
+Authorization: Bearer <SERVICE_ROLE_KEY>
+Content-Type: application/json
+
+{"p_workspace": "…uuid…", "p_chat_id": "123"}      <- JSON keys are the parameter names below
+```
+
+- Table results come back as a JSON array of rows (empty array = nothing). Scalar results come back as the bare JSON value (`null` allowed). `void` functions return nothing.
+- A function that refuses raises an error: HTTP 400 with `{"message": "<text>"}`. The messages listed per function are stable and safe to match on.
+- Dates are `YYYY-MM-DD`, times `HH:MM`, timestamps ISO-8601 with offset (`2026-12-07T16:00:00+08:00`). All businesses default to `Asia/Singapore`; times returned are UTC instants, convert with the workspace `timezone` from `bot_get_info`.
+- Pass only the parameters you need; ones marked `?` have defaults.
+
+**Local setup** (no shared database, no shared keys): install Docker + the Supabase CLI, then from the repo root
+```
+supabase start         # prints API URL and keys (service_role key = SUPABASE_SERVICE_ROLE_KEY)
+supabase db reset      # applies every migration, then supabase/seed.sql
+bash supabase/run_tests.sh   # optional: runs all SQL tests, expects PASS for each
+```
+Put `SUPABASE_URL=http://127.0.0.1:54321` and the service role key in `bot/.env` (see `bot/.env.example`).
+The seed gives you: business **bright-minds** (listed; tutor code `TUTOR2027`, admin code `ADMIN2027`; 3 tutors, 4 services, hours Mon–Fri 15:00–20:00 and Sat 09:00–13:00, FAQ), business **glow-salon** (unlisted), and a shared bot registered as Telegram bot id `123456789` with a fake token.
+
+## 2. The model in one minute
+
+- **Workspace** = one business (or one solo tutor). Every call below is scoped to a workspace id.
+- **One shared Kopi Labs bot** serves all customers (decision 2026-11-28). A business can also connect its own bot (`channels` with a workspace); both work with the same calls.
+- **Contact** = a parent (kind `parent`) or a student linked to a parent. **Provider** = tutor/stylist/practitioner. **Service** = what is booked. **Booking** = service + provider + time.
+- **Roles in a chat**: `parent` (default), `tutor` (after the tutor code), `admin` (after the admin code). A chat can hold a different role in different businesses.
+- The bot is **stateless about the business**: call `route_chat` on every incoming message; it tells you the workspace and role. Conversation steps (which question you are on) are yours to keep, in memory or your own storage.
+- **Two-way safety**: every function re-checks that the contact/service/provider/booking you pass belongs to the workspace you pass. A mismatch returns `null`/`not_found` or raises `Unknown …`; it never touches another business.
+
+## 3. Startup and every message
+
+1. **Register the shared bot once** (service role, ops step): `register_platform_channel(p_type, p_external_id, p_token)`. For Telegram `p_external_id` is the bot id (the digits before the `:` in the token) and must match the token. Returns the channel id.
+2. **For each incoming message** call `route_chat(p_type, p_external_id, p_chat_id, p_start_param?)`:
+   - `p_type` = `telegram`; `p_external_id` = your bot id; `p_chat_id` = the Telegram chat id as text; `p_start_param` = the text after `/start ` in a deep link (`t.me/<bot>?start=bright-minds`), only on the first message.
+   - Returns one row `{mode, workspace_id, channel_id, role, workspace_name}`:
+     - `mode = "workspace"`: continue; `role` is `parent`, `tutor` or `admin`.
+     - `mode = "ask"`: the chat has no business yet. Show "Which place?" with buttons/search (see below) and later call `choose_workspace`.
+     - `mode = "unknown_channel"`: this bot is not registered; log and ignore.
+   - On a business's own bot the workspace is fixed and `p_start_param` is ignored.
+3. **Picking a business** (when `mode = "ask"`): `search_workspaces(p_query)` → `[{slug, name}]` (listed businesses only, min 2 letters, max 5). If the user types a handle instead, `choose_workspace(p_channel, p_chat_id, p_slug)` → `[{workspace_id, workspace_name}]` (empty = unknown handle). Works for unlisted businesses when the exact handle is typed.
+4. **Unlocking staff**: `/tutor CODE` or `/admin CODE` → `unlock_role(p_channel, p_chat_id, p_code)` → `[{workspace_id, role}]` (empty = wrong code). 5 wrong codes in 15 minutes locks that chat (error `Too many attempts, try again later`). The chat now routes to that business with that role. Never downgrade a chat's role yourself.
+
+## 4. Parent functions
+
+All take `p_workspace` (from `route_chat`). `contact` = the parent contact id from `bot_get_or_create_contact`.
+
+| Function | Returns | Notes |
+|---|---|---|
+| `bot_get_or_create_contact(p_workspace, p_channel, p_chat_id, p_name?, p_phone?)` | contact id | `p_channel` = `telegram`. Call on first contact; pass the Telegram first name. Fills a placeholder name and empty phone once, never overwrites. Error `Unknown workspace`. |
+| `bot_record_consent(p_workspace, p_contact)` | void | Call after the parent taps "I agree" on the privacy notice (PDPA). Keeps the first timestamp. |
+| `bot_get_info(p_workspace)` | `[{name, address, phone, hours, timezone, labels, settings}]` | `labels` = how this business names things (Tutor/Stylist, Student/Client, Lesson/Appointment). Use them in messages. `settings.cancel_cutoff_hours`, `settings.levels`, `settings.trial_times` are useful. |
+| `bot_get_faq(p_workspace)` | `[{id, title, keywords, answer}]` | In display order. Match user text against `keywords`; otherwise show titles as buttons. |
+| `bot_list_services(p_workspace)` | `[{id, name, duration_min, price_cents, mode, capacity}]` | Active services. `capacity > 1` = group class. `mode` = `in_person`, `online` or `both`. |
+| `bot_list_providers(p_workspace, p_service)` | `[{id, name}]` | Tutors who offer that service. |
+| `bot_available_times(p_workspace, p_service, p_from, p_to, p_provider?)` | `[{provider_id, provider_name, start_at, end_at}]` | Free start times, soonest first, max 62 days. Past times and taken times are excluded. Without `p_provider` you get every tutor's times ("anyone"). |
+| `bot_book(p_workspace, p_contact, p_service, p_provider, p_start, p_student_name, p_level?, p_mode?)` | booking id, or `null` | `null` = the time is no longer free (someone else got it): tell the parent and re-query times. `p_start` must be one of the `start_at` values returned. Creates the student record once per parent+name. `p_mode` = `centre` or `online`. Errors: `Unknown contact`, `Student name is required`. |
+| `bot_my_bookings(p_workspace, p_contact)` | `[{booking_id, service_name, provider_name, student_name, start_at, end_at, mode}]` | Upcoming confirmed lessons, soonest first. |
+| `bot_cancel(p_workspace, p_contact, p_booking)` | text | `cancelled`, `too_late`, `not_found`, `legacy`. `too_late` = inside the business's cut-off (default 24h): tell the parent to message staff (offer `bot_send_staff_message`). `not_found` also covers someone else's booking. |
+| `bot_reschedule(p_workspace, p_contact, p_booking, p_new_start)` | text | `rescheduled`, `too_late`, `unavailable` (new time not free; booking unchanged), `not_found`, `legacy`. |
+| `bot_create_lead(p_workspace, p_contact, p_parent_name, p_student_name, p_phone, p_level?, p_subject?, p_preferred_time?)` | lead id | Free-trial sign-up. Errors: `Parent name and phone are required`, `Unknown contact`. |
+| `bot_send_staff_message(p_workspace, p_contact, p_body)` | message id | "Talk to staff". Trims; 1–2000 chars else `Message must be 1 to 2000 characters`. Admin chats are alerted automatically (see §6). |
+
+## 5. Tutor functions (chat role `tutor`)
+
+First time after `unlock_role`: show `bot_list_all_providers(p_workspace)` → `[{id, name}]`, let them pick their name, then `bot_link_provider(p_channel, p_chat_id, p_workspace, p_provider)` → `true`/`false`. On later messages `bot_my_provider(p_channel, p_chat_id, p_workspace)` → `[{provider_id, provider_name}]` tells you who they are (empty = not linked yet). Use that provider id below. (Identity is "trust the person who has the tutor code"; acceptable inside one business.)
+
+| Function | Returns | Notes |
+|---|---|---|
+| `bot_tutor_week(p_workspace, p_provider, p_from?, p_days?)` | `[{booking_id, student_name, parent_name, service_name, start_at, end_at, mode}]` | Their lessons from `p_from` (default today) for `p_days` (default 7, max 31). |
+| `bot_tutor_hours(p_workspace, p_provider)` | `[{kind, weekday, day, start_time, end_time}]` | `kind` = `weekly` (has `weekday`, 0 = Sunday), `off` or `extra` (have `day`; `off` with no times = whole day). |
+| `bot_tutor_set_weekly_hours(p_workspace, p_provider, p_rules)` | count | `p_rules` = `[{"weekday":1,"start":"15:00","end":"20:00"}, …]`, replaces ALL weekly hours, max 28 entries. A bad entry raises (a Postgres check error) and leaves the old hours untouched. |
+| `bot_tutor_add_off(p_workspace, p_provider, p_day, p_start?, p_end?)` | void | Leave. No times = whole day; give both times for part of a day. Error `Give both start and end, or neither for the whole day`. |
+| `bot_tutor_add_extra(p_workspace, p_provider, p_day, p_start, p_end, p_weeks?)` | count | Extra hours on a date, repeated weekly for `p_weeks` (1–8, default 1). Errors: `Weeks must be 1 to 8`, `End must be after start`. |
+| `bot_tutor_remove_exceptions(p_workspace, p_provider, p_day)` | count removed | Undo leave/extra for a day. |
+| `bot_tutor_cancel(p_workspace, p_provider, p_booking)` | text | `cancelled`, `not_found` (also: not their lesson), `legacy`. No cut-off for tutors. The parent and admin are alerted automatically. |
+
+## 6. Admin functions and the alert inbox (chat role `admin`)
+
+Bookings are made from several places (this bot, the web booking page, the CRM), so **never rely on your own code path to know something happened**. Instead poll the outbox:
+
+- `bot_pending_notifications(p_limit?)` → rows `{notification_id, workspace_id, audience, kind, payload, channel_id, channel_type, chat_id, created_at}`. One row **per target chat**: send `payload` (formatted as a message) to `chat_id` on that channel. Poll every ~3–5 seconds.
+- After sending to all rows that share a `notification_id`, call `bot_mark_delivered(p_ids)` (`p_ids` = array of notification ids) → number marked. Unmarked rows come back on the next poll (retry); alerts older than 24h are dropped.
+- `audience`: `admin` (admin chats), `provider` (that tutor's chat), `parent` (that parent's chat). Who hears what: a booking/cancel/reschedule alerts the admin always, the tutor unless the tutor did it, the parent unless the parent did it (`payload.actor` = `parent`, `staff` or `provider`).
+
+| `kind` | `payload` fields |
+|---|---|
+| `booking_created`, `booking_cancelled`, `booking_rescheduled` | `booking_id, service, provider_id, provider, student, parent_name, parent_phone, start_at, end_at, mode, actor`; rescheduled also `old_start` |
+| `lead_created` | `lead_id, parent_name, student_name, phone, level, subject, preferred_time, source` |
+| `message_from_parent` | `message_id, contact_id, parent_name, phone, body` |
+
+Replying to a parent: when the admin answers a `message_from_parent`, call `bot_reply_to_contact(p_workspace, p_contact, p_body, p_admin_chat?)` (`p_contact` = `payload.contact_id`). It logs the reply and returns `[{channel_id, channel_type, chat_id}]`: send the text to those chats. Errors: `Unknown contact`, `Message must be 1 to 2000 characters`.
+
+`bot_notify_targets(p_workspace)` → `[{channel_id, channel_type, chat_id, role}]` lists the admin chats if you need them directly.
+
+## 7. Timers (the bot runs these; the database sends nothing)
+
+**Reminders**, about once a minute: `bot_due_reminders(p_now?)` → rows `{booking_id, workspace_id, hours, audience, channel_id, channel_type, chat_id, service_name, provider_name, student_name, start_at, mode}` (`audience` = `parent` or `provider`, one row per target chat; `hours` = which reminder, e.g. 24 or 2). Send each, then call `bot_mark_reminded(p_booking, p_hours)` once per booking after all its rows are sent. If you skip the mark it will be returned again. A lesson booked less than 24h ahead gets no 24h reminder; a missed larger reminder is never sent after a smaller one.
+
+**Morning schedule**, every few minutes: `bot_due_daily_summaries(p_now?)` → rows `{workspace_id, day, audience, provider_id, channel_id, channel_type, chat_id, lessons, new_leads}`. `audience = admin`: all lessons that day (`lessons` is a JSON array of `{start_at, end_at, service, provider, student, parent, mode}`, possibly empty) plus `new_leads`; `audience = provider`: only that tutor's lessons, only if they have some. Due once the business's local time passes `settings.daily_summary_time` (default 08:00). After sending the whole workspace's rows call `bot_mark_summary_sent(p_workspace, p_day)`.
+
+## 8. Channels and tokens
+
+- The shared bot's token lives in your `.env` (you need it to talk to Telegram) **and** is registered with `register_platform_channel` so `route_chat` can recognise the bot id. `.env` is never committed.
+- A business's own bot: its owner connects it in the web app; the bot server gets its token with `get_channel_token(p_channel)` (text, or `null` if disabled) and its webhook secret from `resolve_channel(p_type, p_external_id)` → `[{channel_id, workspace_id, webhook_secret}]`. Use the webhook secret as Telegram's `secret_token` and reject updates without it.
+- Do not log tokens, service keys, unlock codes, or message bodies at info level.
+
+## 9. Things the bot must handle
+
+- **`null` / `unavailable` on booking**: the time was taken. Re-fetch times and show new ones.
+- **Idempotency**: Telegram can deliver an update twice. `bot_book` is not idempotent by itself (a second call for the same time returns `null`), so de-duplicate updates by `update_id` in the bot.
+- **Never put the service role key in any browser code.** Never call a function for a workspace other than the one `route_chat` returned for that chat.
+- **Spam / rate limiting** is not enforced in the database (except code attempts). Add basic limits in the bot (messages per minute per chat).
+- **Privacy**: show the privacy notice on the first message and call `bot_record_consent` when accepted; do not discuss health details (clinic template rule).
+- **Not available to the bot (yet)**: payments, packages, inbox assignment, automations beyond the above, AI answers, WhatsApp/Instagram specifics, matching ("find me a tutor", planned for January).
+
+## 10. Do not use
+
+`book_slot`, `cancel_booking`, the old `slots` table, and anything starting with `_` are legacy or internal.

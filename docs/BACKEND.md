@@ -24,6 +24,8 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261127130000 | channels | yes | yes |
 | 20261128090000 | main_bot_routing | yes | yes |
 | 20261128100000 | bot_parent_functions | yes | yes |
+| 20261128110000 | bot_staff_side | yes | yes |
+| 20261128120000 | bot_reminders_summaries | yes | yes |
 
 ## Tables
 
@@ -37,6 +39,9 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | availability_rules | weekly hours per provider | members read; owner/admin or that provider write | todo |
 | availability_exceptions | leave (`off`) and extra hours | same as rules | todo |
 | contacts | parents/students; `consent_at` = PDPA consent time (set by the bot after the privacy notice) | owner/admin all; provider reads only customers they have bookings with | todo |
+| messages | "Talk to staff" log, both directions (`in` from parent, `out` admin reply) | owner/admin read and write; service role all | later (Inbox) |
+| notifications | alert outbox: booking created/cancelled/rescheduled, lead, parent message; one row per audience (admin/provider/parent); written by triggers, read by the bot | service role only | n/a (bot) |
+| summary_log | which workspace/day had its morning schedule sent | service role only | n/a (bot) |
 | chat_links | which business each chat on the shared bot is talking to, as parent/tutor/admin; one current business per chat | service role only | n/a (bot) |
 | code_attempts | failed unlock attempts (5 per chat per 15 min) | service role only | n/a (bot) |
 | channels | a workspace's Telegram/WhatsApp/Instagram connection (`workspace_id` null = the shared Kopi Labs bot): type, external id (bot id / phone_number_id / page id), status. Token lives in Vault; webhook secret and secret ref are hidden from browser roles (column grants) | owner/admin read the safe columns; writes only via functions; service role all | todo (Settings → Channels) |
@@ -81,6 +86,16 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | bot_cancel(workspace, contact, booking) / bot_reschedule(workspace, contact, booking, new_start) | own bookings only; 24h cut-off applies; results cancelled/rescheduled/too_late/unavailable/not_found/legacy | service role | yes | n/a (bot) |
 | bot_create_lead(workspace, contact, parent_name, student_name, phone, level?, subject?, preferred_time?) | free-trial sign-up becomes a lead (source bot, stage new) | service role | yes | n/a (bot) |
 | bot_notify_targets(workspace) | admin chats to alert about bookings, cancellations, leads, messages | service role | yes | n/a (bot) |
+| **Staff-side bot functions**: full argument/return/error details in `BOT_CONTRACT.md` §4-§7 | | | | |
+| bot_get_info, bot_get_faq | business details and FAQ for "ask a question" | service role | yes | n/a (bot) |
+| bot_send_staff_message, bot_reply_to_contact | parent → staff message (alerts admins); admin reply returns where to send it | service role | yes | n/a (bot) |
+| bot_pending_notifications, bot_mark_delivered | the alert inbox: poll, send to each target chat, mark delivered | service role | yes | n/a (bot) |
+| bot_list_all_providers, bot_link_provider, bot_my_provider | tutor picks their name after the tutor code; chat linked to that provider | service role | yes | n/a (bot) |
+| bot_tutor_week, bot_tutor_hours, bot_tutor_set_weekly_hours, bot_tutor_add_off, bot_tutor_add_extra, bot_tutor_remove_exceptions | tutor sees their week; sets weekly hours (replace all), leave, extra hours (1-8 weeks) | service role | yes | n/a (bot) |
+| bot_tutor_cancel | tutor cancels own lesson (no cut-off); parent + admin alerted | service role | yes | n/a (bot) |
+| bot_due_reminders, bot_mark_reminded | 24h/2h reminders to parent and tutor; no instant reminder for late bookings; one at a time | service role | yes | n/a (bot) |
+| bot_due_daily_summaries, bot_mark_summary_sent | morning schedule: admin always, tutors with lessons; once per workspace per local day | service role | yes | n/a (bot) |
+| cancel_service_booking / reschedule_booking now take a 3rd/4th arg `p_actor` (parent/staff/provider) and record `bookings.changed_by`, which decides who is alerted | | | | |
 | book_slot(slot, …) | legacy: books an old hand-posted slot | authenticated, service | yes | — |
 | cancel_booking(booking, reopen) | legacy: cancels slot-based booking, reopens the slot | authenticated, service | no | — |
 | cancel_service_booking(booking, enforce_cutoff) | cancels; customers (service role) blocked inside the cut-off (default 24h); staff and the booking's own provider never blocked. Returns cancelled/too_late/not_found/legacy | owner/admin, own provider, service role | yes | todo |
@@ -95,6 +110,8 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | bookable_times.sql | hours, off, extra, bookings, buffer, group capacity, access, range limit |
 | book_service.sql | books free time, refuses taken/off-grid/outside/past/inactive, owner yes, provider no |
 | team_and_cancel.sql | add_member, workspace_team, cancel/reschedule with cut-off, own-provider and stranger rules |
+| bot_staff_side.sql | FAQ/info scope, who hears each alert (booking/cancel/reschedule by parent/tutor), no false cancel on reschedule, leads, messages and replies, tutor linking, hours/leave/extra weeks, tutor week, outbox blocked for signed-in users |
+| bot_reminders_summaries.sql | 24h then 2h, no instant reminder for late bookings, smallest hour only, no-chat parent skipped, past/cancelled/far ignored, daily schedule timing/once per day/per audience, signed-in users blocked |
 | bot_parent_functions.sql | contacts reuse/isolation, consent, services/times scoping, booking + student contact, double-book, foreign contact/service/provider refused, my bookings, cancel/reschedule ownership + cut-off, leads, notify targets, signed-in users blocked |
 | main_bot_routing.sql | slugs + constraints, deep link / remembered / ask routing, listed vs unlisted search, switching, role never downgraded, unlock + lockout, business-bot ignores start param, no plan self-upgrade, codes hidden, rotation |
 | channels.sql | owner-only connect, reconnect in place, secrets hidden from browser roles, no hijack across workspaces, service-role resolve/token, disabled channel inert, remove deletes the Vault secret |
@@ -149,6 +166,14 @@ Checked with the Supabase security + performance advisors on the dev project, Su
 
 ## Known gaps
 
+- **Not yet proven: replaying every migration from an empty database.** Migrations were applied one by one to the dev project and each tested, but `supabase db reset` on a clean local stack has not been run (Docker was not running). The `kopi_hub_demo_data` migration is deliberately absent from the repo (a later migration drops its function with `if exists`). First thing a new developer or CI should do: `supabase start && supabase db reset && bash supabase/run_tests.sh`.
+- `supabase/run_tests.sh` and `supabase/config.toml` were written without the CLI available and are untested.
+- Alerts only fire for changes made through the functions (bot, cancel/reschedule) and for inserts; staff editing a booking's time directly in the CRM does not alert anyone yet.
+- Tutor identity in the bot is "whoever has the tutor code picks their name".
+- The morning-schedule test only meaningfully checks one business; the other-business case has no admin chat so it passes trivially.
+- Seed businesses are inserted directly, so only `bright-minds` has the full `settings` keys.
+- Several of the older test files were last run in trimmed form after the cancel/reschedule change (the changed functions were re-tested; the whole suite has not been run end to end in one go).
+
 - Phone-number match on the shared bot ("are you a parent at X?") not built; needs phone normalisation and a confirm step.
 - Unlock codes are shared secrets in a chat: anyone holding the admin code gets admin in the bot. Rotation exists; per-person invites would be stronger.
 - A tutor code identifies the workspace but not *which* tutor; the bot still needs "which tutor are you?" (to be built with the tutor flow).
@@ -177,6 +202,6 @@ Split: Rif builds the backend; a friend builds the bot from the blueprint. Backe
 
 1. ~~Cancel/reschedule with cancel cut-off (24h)~~ done.
 2. ~~Templates (tuition/salon/clinic)~~ done.
-3. ~~`channels` table (Vault tokens, resolve workspace from channel)~~ done. ~~Shared-bot routing~~ done. ~~Parent bot functions (contact, consent, services, times, book, my bookings, cancel/reschedule, lead, notify targets)~~ done. Next: staff side of the bot: messages table ("Talk to staff" + admin replies), tutor flow (which tutor am I, post weekly hours / days off, my week, tutor cancels so the parent is told), reminders due (24h and 2h, parent and tutor) + mark sent, daily schedule for admin and tutors.
+3. ~~`channels` table (Vault tokens, resolve workspace from channel)~~ done. ~~Shared-bot routing~~ done. ~~Parent bot functions (contact, consent, services, times, book, my bookings, cancel/reschedule, lead, notify targets)~~ done. **Bot backend complete (2026-11-28):** staff side (info/FAQ, messages, alert outbox, tutor flow) and timers (reminders, morning schedule) done. Handover for the bot builder: `CLAUDE.md`, `docs/BOT_CONTRACT.md`, `supabase/seed.sql`, `supabase/run_tests.sh`.
 4. Independent provider sign-up + profile (provider_profiles).
 5. Prod (Singapore) project, PDPA basics (consent per contact, audit log); then frontend.
