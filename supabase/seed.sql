@@ -22,12 +22,17 @@ insert into public.subjects(workspace_id, code, name, sort) values
   ('10000000-0000-0000-0000-000000000001', 'eng',  'English', 2),
   ('10000000-0000-0000-0000-000000000001', 'sci',  'Science', 3);
 
+-- Subject and level live in the service name (blueprint p.5: a service has a name, length, price and who can deliver it).
 insert into public.services(id, workspace_id, name, duration_min, price_cents, capacity) values
-  ('50000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Trial class',      60, 0,     1),
-  ('50000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', '60-minute lesson', 60, 7000,  1),
-  ('50000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', '90-minute lesson', 90, 10000, 1),
-  ('50000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000001', 'Small group (4)',  90, 4500,  4),
-  ('50000000-0000-0000-0000-000000000009', '10000000-0000-0000-0000-000000000002', 'Haircut',          45, 5000,  1);
+  ('50000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Trial class (any subject)', 60, 0,     1),
+  ('50000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'Primary Maths',            60, 7000,  1),
+  ('50000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 'Primary English',          60, 7000,  1),
+  ('50000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000001', 'Primary Science',          60, 7000,  1),
+  ('50000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000001', 'Secondary Maths',          90, 10000, 1),
+  ('50000000-0000-0000-0000-000000000006', '10000000-0000-0000-0000-000000000001', 'Secondary English',        90, 10000, 1),
+  ('50000000-0000-0000-0000-000000000007', '10000000-0000-0000-0000-000000000001', 'Secondary Science',        90, 10000, 1),
+  ('50000000-0000-0000-0000-000000000008', '10000000-0000-0000-0000-000000000001', 'Secondary Maths small group (4)', 90, 4500, 4),
+  ('50000000-0000-0000-0000-000000000009', '10000000-0000-0000-0000-000000000002', 'Haircut',                  45, 5000,  1);
 
 insert into public.providers(id, workspace_id, name, subjects, levels) values
   ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Ms Tan',   '{math}', '{P4-P6,Sec 1-2,Sec 3-4}'),
@@ -35,9 +40,17 @@ insert into public.providers(id, workspace_id, name, subjects, levels) values
   ('20000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 'Mrs Wong', '{eng}',  '{P1-P3,P4-P6,Sec 1-2}'),
   ('20000000-0000-0000-0000-000000000009', '10000000-0000-0000-0000-000000000002', 'Stylist Amy', '{}', '{}');
 
--- Every tuition tutor offers every tuition service; Amy offers the haircut.
+-- Who delivers what: everyone does the trial class; Ms Tan all Maths, Mrs Wong all English, Mr Lim all Science. Amy does the haircut.
 insert into public.provider_services(provider_id, service_id)
-  select p.id, s.id from public.providers p join public.services s on s.workspace_id = p.workspace_id;
+  select p.id, s.id from public.providers p join public.services s on s.workspace_id = p.workspace_id
+  where p.workspace_id = '10000000-0000-0000-0000-000000000001'
+    and (s.name like 'Trial class%'
+         or (p.name = 'Ms Tan'   and s.name like '%Maths%')
+         or (p.name = 'Mrs Wong' and s.name like '%English%')
+         or (p.name = 'Mr Lim'   and s.name like '%Science%'))
+  union all
+  select p.id, s.id from public.providers p join public.services s on s.workspace_id = p.workspace_id
+  where p.workspace_id = '10000000-0000-0000-0000-000000000002';
 
 -- Weekly hours: Mon-Fri 15:00-20:00, Sat 09:00-13:00 for the tuition tutors; Amy Tue-Sat 10:00-19:00.
 insert into public.availability_rules(workspace_id, provider_id, weekday, start_time, end_time)

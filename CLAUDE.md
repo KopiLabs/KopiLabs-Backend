@@ -8,7 +8,7 @@ Shared CRM for Singapore SMEs that sell time (tuition first; salon and clinic te
 2. `docs/BACKEND.md`: living inventory of tables, functions, migrations, tests, decisions and known gaps.
 
 ## Who owns what
-- `bot/` : the bot (Python). Owned by the bot builder. `bot/kopibot/` is the old single-centre SQLite prototype, kept only as a reference for conversation flows, wording and the scripted tests; the new bot talks to Supabase through the contract, with no direct table access.
+- `bot/` : the bot. Owned by the bot builder, built from scratch from the blueprint (language and libraries are their choice). It talks to Supabase only through the contract, with no direct table access.
 - `supabase/` : migrations, tests, seed. **Owned by Rif. Do not edit migrations or tests.** If the bot needs something the contract does not offer, write down exactly what (inputs, outputs, when it is called) and ask Rif; do not work around it with raw table writes.
 - `web/` : the web app (not started).
 

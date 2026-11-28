@@ -133,7 +133,7 @@ Differences a bot builder should know about:
 | `contact_links` typed links | only `contacts.parent_id` | later |
 | Pipelines + editable stages (open/won/lost) | `leads` with 5 fixed stages | leads module |
 | Rules: book-ahead window, deposit | cancel cut-off and buffer only | when booking page needs them |
-| Slots replaced by availability | old `slots` table still exists (legacy bot only) | drop after bot port |
+| Slots replaced by availability | old `slots` table still exists (nothing uses it; the contract does not expose it) | drop it in a later cleanup migration |
 | Super-admin view, logged access | not built | Core platform, before first client |
 | Audit log, consent per contact, export/delete, encrypted channel tokens | not built | PDPA step, before first paying client |
 | Singapore database | dev is Seoul | prod project in Singapore before real data |

@@ -29,9 +29,9 @@ supabase db reset      # applies every migration, then supabase/seed.sql
 bash supabase/run_tests.sh   # optional: runs all SQL tests, expects PASS for each
 ```
 Put `SUPABASE_URL=http://127.0.0.1:54321` and the service role key in `bot/.env` (see `bot/.env.example`).
-The seed gives you: business **bright-minds** (listed; tutor code `TUTOR2027`, admin code `ADMIN2027`; 3 tutors, 4 services, hours Mon–Fri 15:00–20:00 and Sat 09:00–13:00, FAQ), business **glow-salon** (unlisted), and a shared bot registered as Telegram bot id `123456789` with a fake token.
+The seed gives you: business **bright-minds** (listed; tutor code `TUTOR2027`, admin code `ADMIN2027`; 3 tutors, 8 subject-style services, hours Mon–Fri 15:00–20:00 and Sat 09:00–13:00, FAQ), business **glow-salon** (unlisted), and a shared bot registered as Telegram bot id `123456789` with a fake token.
 
-### Example (Python, uses `httpx` which is already in `bot/requirements.txt`)
+### Example (Python with `httpx`; any HTTP client works)
 
 ```python
 import os, httpx
@@ -55,7 +55,7 @@ The calls in this file were checked against the real local HTTP API (arrays, sca
 - **Workspace** = one business (or one solo tutor). Every call below is scoped to a workspace id.
 - **One shared Kopi Labs bot** serves all customers (decision 2026-11-28). A business can also connect its own bot (`channels` with a workspace); both work with the same calls.
 - **Contact** = a parent (kind `parent`) or a student linked to a parent. **Provider** = tutor/stylist/practitioner. **Service** = what is booked. **Booking** = service + provider + time.
-- **Subjects and levels are part of the service, not separate filters.** A tuition centre defines services like "Primary Maths 60 min" or "Sec English 90 min" (the seed has generic ones), and `bot_list_providers(service)` returns the tutors who deliver that service. So the parent flow is: pick a service -> pick a tutor (or "anyone") -> pick a time. The old prototype's subject -> level -> tutor steps map onto choosing the service. The parent's level is passed to `bot_book` as free text and saved on the student.
+- **Subjects and levels are part of the service, not separate filters.** A tuition centre defines services like "Primary Maths 60 min" or "Sec English 90 min" (the seed has generic ones), and `bot_list_providers(service)` returns the tutors who deliver that service. So the parent flow is: pick a service -> pick a tutor (or "anyone") -> pick a time. The parent's level is passed to `bot_book` as free text and saved on the student.
 - **Roles in a chat**: `parent` (default), `tutor` (after the tutor code), `admin` (after the admin code). A chat can hold a different role in different businesses.
 - The bot is **stateless about the business**: call `route_chat` on every incoming message; it tells you the workspace and role. Conversation steps (which question you are on) are yours to keep, in memory or your own storage.
 - **Two-way safety**: every function re-checks that the contact/service/provider/booking you pass belongs to the workspace you pass. A mismatch returns `null`/`not_found` or raises `Unknown …`; it never touches another business.
