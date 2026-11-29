@@ -12,11 +12,21 @@ URL shape: `book.kopilabs.sg/<slug>` (slug = the business handle). Steps: busine
 | `bot_list_services(p_workspace)` | services | Same list the bot shows. |
 | `bot_list_providers(p_workspace, p_service)` | tutors for that service | For the "choose a tutor" step. |
 | `web_available_times(p_workspace, p_service, p_from, p_to, p_provider?)` | `[{start_at, end_at, provider_id, provider_name, tutors_free}]` | With `p_provider`: that tutor's times. Without ("anyone"): one row per start time, `provider_id`/`provider_name` null, `tutors_free` = how many tutors could take it. Max 62 days. Breaks after lessons are already included. |
-| `web_book(p_workspace, p_service, p_start, p_provider, p_parent_name, p_phone, p_email, p_student_name, p_level?, p_mode?, p_consent)` | `[{booking_id, provider_id, provider_name}]` or **no rows** | `p_provider` null = anyone (the free tutor with the fewest lessons that day). **No rows = that time is gone**: show "someone just took it" and reload times. `p_start` must be a returned `start_at`. `p_consent` must be true (the page shows the privacy notice with a tick box). Errors: `Consent is required`, `Parent name is required`, `Student name is required`, `A valid phone number is required`, `Email looks wrong`. |
+| `web_book(p_workspace, p_service, p_start, p_provider, p_parent_name, p_phone, p_email, p_student_name, p_level?, p_mode?, p_consent)` | `[{booking_id, provider_id, provider_name, claim_code}]` or **no rows** | `p_provider` null = anyone (the free tutor with the fewest lessons that day). **No rows = that time is gone**: show "someone just took it" and reload times. `p_start` must be a returned `start_at`. `p_consent` must be true (the page shows the privacy notice with a tick box). Errors: `Consent is required`, `Parent name is required`, `Student name is required`, `A valid phone number is required`, `Email looks wrong`. |
+
+## "Get reminders on Telegram" (claim link)
+
+`web_book` also returns `claim_code` (20 characters, shown **once**; only its hash is stored). On the confirmation page show a button **"Get reminders on Telegram"** linking to `https://t.me/<bot_username>?start=claim_<claim_code>`. When the parent opens it, the bot hands that one booking to their chat (see `BOT_CONTRACT.md` §4a): reminders, "my lessons", cancel and move all work from then on. No login involved: only the person who just booked sees the code.
+
+The code is a key, so the page must treat it like one:
+- Build the link on the server and render it into a confirmation page that is **never cached** (`Cache-Control: no-store`) and sent with `Referrer-Policy: no-referrer`.
+- Never log it, never put it in analytics events, never put it in a URL that other sites or our own access logs see (do not redirect through a URL containing it). Do not email or SMS it.
+- Valid until the earlier of 24 hours or the lesson start; single use; the bot shows only the child's first name so the real parent can tell if a stranger claimed first.
+- Offer it only on the page right after booking. If the parent loses it, they can still book/manage via the bot or staff.
 
 Behaviour worth knowing:
 - The parent is identified by **phone number** (Singapore: `+65 9123 4567`, `91234567` and `(65) 9123-4567` are the same person). A returning parent keeps one contact and the child is reused by name.
 - A web booking never attaches to a contact that belongs to a Telegram chat, even with the same phone number. So nobody can push bookings into a bot user's account by typing their number. Staff can merge duplicates later.
 - The business's admin chat and the tutor are alerted automatically (same alert inbox as the bot, `source = web`). The parent is **not** emailed or messaged yet.
 
-Not available yet: the parent managing a booking from the web (cancel/reschedule needs a signed link), email confirmations, deposits and payments, branding beyond what `web_get_business` returns, independent-tutor sign-up and profiles (next).
+Not available yet: the parent managing a booking from the web (the claim link above covers reminders and managing it in Telegram), email confirmations, deposits and payments, branding beyond what `web_get_business` returns, independent-tutor sign-up and profiles (next).

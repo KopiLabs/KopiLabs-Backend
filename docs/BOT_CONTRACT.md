@@ -77,6 +77,14 @@ The calls in this file were checked against the real local HTTP API (arrays, sca
    - **Managing staff (admin menu):** `bot_list_staff_chats(p_workspace)` -> `[{channel_id, chat_id, role, provider_id, provider_name, last_used_at}]`; `bot_revoke_staff_chat(p_workspace, p_by_channel, p_by_chat, p_target_channel, p_target_chat)` -> `true` when that person lost access (their chat becomes a normal parent chat); errors `Only an admin chat can remove staff`, `You cannot remove yourself`. When the owner rotates the codes (web app), **all** staff chats go back to `parent` and unused invites are cancelled.
    **Unlocking with a shared code**: `/tutor CODE` or `/admin CODE` → `unlock_role(p_channel, p_chat_id, p_code)` → `[{workspace_id, role}]` (empty = wrong code). 5 wrong codes in 15 minutes locks that chat (error `Too many attempts, try again later`). The chat now routes to that business with that role. A chat's role only goes up (admin > tutor > parent): unlocking with a lower role never demotes it; only `bot_revoke_staff_chat` or the owner rotating the codes does.
 
+## 4a. Claim a web booking (`/start claim_<CODE>`)
+
+After booking on the website, the parent taps "Get reminders on Telegram" and Telegram sends `/start claim_<CODE>`. **Do not pass that to `route_chat`.** Call `route_chat` with no start param to get `channel_id`, then `bot_claim_booking(p_channel, p_chat_id, p_code)` -> `[{workspace_id, workspace_name, booking_id, contact_id, student_first_name, service_name, provider_name, start_at}]`.
+- Success: say what was linked using **only** the first name, e.g. "Done! I've linked Ethan's Maths lesson with Ms Tan on Sat 7 Dec, 3pm. I'll remind you before it." The chat is now routed to that business and the booking appears in `bot_my_bookings` for `contact_id`. Then show the normal parent menu (and the privacy notice + `bot_record_consent` if this is their first time in this business).
+- Empty result = wrong, already used, expired, cancelled or from another business: "This link doesn't work any more. Please book again or message the centre." Do not say which.
+- Errors: `Too many attempts, try again later` (5 wrong tries lock the chat for 15 minutes), `Unknown channel`.
+- Only that one booking moves; the person's other web bookings, phone and email are not copied. On a business's own bot, only that business's bookings can be claimed.
+
 ## 4. Parent functions
 
 All take `p_workspace` (from `route_chat`). `contact` = the parent contact id from `bot_get_or_create_contact`.
