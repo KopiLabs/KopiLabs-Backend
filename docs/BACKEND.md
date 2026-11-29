@@ -27,6 +27,8 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261128110000 | bot_staff_side | yes | yes |
 | 20261128120000 | bot_reminders_summaries | yes | yes |
 | 20261128130000 | fix_set_channel_platform | yes | yes |
+| 20261129090000 | buffer_after_bookings | yes | yes |
+| 20261129100000 | rotate_codes_revokes_staff_chats | yes | yes |
 
 ## Tables
 
@@ -108,6 +110,7 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 |---|---|
 | rls_isolation.sql | workspace A cannot read/write B; provider sees no leads; stranger sees nothing |
 | functions_and_provider_scope.sql | provider sees only own customers/bookings; create_workspace; book_slot + double-book |
+| bookable_buffers.sql | break after a booked lesson (even for another service), business-wide gap, 75-minute stepping, ignores garbage/negative settings |
 | bookable_times.sql | hours, off, extra, bookings, buffer, group capacity, access, range limit |
 | book_service.sql | books free time, refuses taken/off-grid/outside/past/inactive, owner yes, provider no |
 | team_and_cancel.sql | add_member, workspace_team, cancel/reschedule with cut-off, own-provider and stranger rules |
@@ -147,6 +150,8 @@ Differences a bot builder should know about:
 | 2026-11-28 | **One shared Kopi Labs bot** for all customers (plus optional per-business bots). Customer arrives via a business deep link (`?start=<slug>`), is remembered, or picks/searches a business. Tutors/admins unlock with codes | **Yes**: blueprint says each business connects its own bot; shared bot only for match requests. **Tell the bot builder.** |
 | 2026-11-28 | Door with no business = "find me a tutor" (matching, January): short quiz (subject, level, area/online; then budget, times, goal, group/1-to-1), shortlist, parent picks. Naming a company skips the quiz | Extends blueprint matching |
 | 2026-11-28 | Company tutors may appear in matching **only if the company and the tutor opt in**, same scoring as independents, labelled with the company name, company accepts the request first | Extends blueprint (matching was independents only) |
+| 2026-11-29 | **Staff recognition in the bot = unlock codes** (`/admin CODE`, `/tutor CODE`) for the pilot. A chat unlocks once and is remembered (`chat_links`) across messages and restarts, so `route_chat` returns its role every time and there is nothing to "resume". No Telegram id is stored on `members` (there is no such column). Rotating the codes sends every tutor/admin chat back to parent. Later, once the web app exists: a one-time "link my account" code binds a Telegram chat to a `members` row so role and removal follow the team | Blueprint silent |
+| 2026-11-29 | Breaks between lessons: a booked lesson keeps the tutor busy for its own service buffer after it, and a business can set `settings.buffer_between_bookings_min` as a default gap; free times step by lesson length + the larger break | Matches blueprint p.5 ("buffer between bookings") |
 | 2026-11-28 | Monetisation of company referrals: **undecided** (options: free perk, small referral fee, higher plans only). Think before January | Open |
 
 ## Verification against industry practice (2026-11-27)
@@ -170,7 +175,8 @@ Checked with the Supabase security + performance advisors on the dev project, Su
 - **Replay from scratch is proven (2026-11-28):** on a clean local Supabase (`supabase start`, `supabase db reset`) all 17 migrations apply in order, the seed loads, and `bash supabase/run_tests.sh` passes all 13 test files, run whole in one go. The `kopi_hub_demo_data` migration is deliberately absent from the repo (a later migration drops its function with `if exists`). The hosted dev project is Seoul and dev-only.
 - Security bug found by that replay and fixed in `20261128130000`: `set_channel` let a business owner overwrite the shared bot's token (NULL comparison). The `channels.sql` test now covers it.
 - Alerts only fire for changes made through the functions (bot, cancel/reschedule) and for inserts; staff editing a booking's time directly in the CRM does not alert anyone yet.
-- Tutor identity in the bot is "whoever has the tutor code picks their name".
+- Tutor identity in the bot is "whoever has the tutor code picks their name". A tutor who leaves keeps access until the owner rotates the codes (which now logs everyone out); there is no per-person revoke yet.
+- With a business gap (e.g. 10 min) free times are 15:00, 16:10, 17:20...; a business that wants round hours should leave the gap at 0 and build breaks into tutors' weekly hours.
 - The morning-schedule test only meaningfully checks one business; the other-business case has no admin chat so it passes trivially.
 - Tests run only by hand (`run_tests.sh`); no CI yet. Only the Windows + Docker Desktop path was exercised.
 - Seed businesses are inserted directly, so only `bright-minds` has the full `settings` keys.

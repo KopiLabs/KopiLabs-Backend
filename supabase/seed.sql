@@ -11,7 +11,7 @@ insert into public.workspaces(id, name, short_name, address, phone, hours, slug,
    '123 Tampines Street 11, #02-45, Singapore 521123', '+65 6123 4567', 'Mon-Fri 3pm-8pm, Sat 9am-1pm',
    'bright-minds', true, 'TUTOR2027', 'ADMIN2027',
    '{"levels":["P1-P3","P4-P6","Sec 1-2","Sec 3-4","JC"],"cancel_cutoff_hours":24,"reminders_hours":[24,2],
-     "daily_summary_time":"08:00","trial_times":["Weekday afternoon","Weekday evening","Saturday","Sunday"],"ai_enabled":false}');
+     "daily_summary_time":"08:00","buffer_between_bookings_min":10,"trial_times":["Weekday afternoon","Weekday evening","Saturday","Sunday"],"ai_enabled":false}');
 
 insert into public.workspaces(id, name, short_name, type, template, labels, slug, listed) values
   ('10000000-0000-0000-0000-000000000002', 'Glow Salon', 'Glow', 'business', 'salon',

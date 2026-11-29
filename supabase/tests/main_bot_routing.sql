@@ -111,5 +111,13 @@ do $$ begin
 end $$;
 reset role;
 
+-- Rotating the codes (done above by the owner) also sent every tutor/admin chat of that business back to parent.
+do $$ begin
+  if exists (select 1 from public.chat_links where workspace_id = '10000000-0000-0000-0000-00000000000a' and role in ('tutor','admin'))
+    then raise exception 'FAIL: rotation kept staff chats'; end if;
+  if (select role from public.chat_links where chat_id = 'c1' and workspace_id = '10000000-0000-0000-0000-00000000000a') <> 'parent'
+    then raise exception 'FAIL: rotated chat should be a parent chat'; end if;
+end $$;
+
 select 'PASS' as result;
 rollback;
