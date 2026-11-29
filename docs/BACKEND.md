@@ -29,6 +29,8 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261128130000 | fix_set_channel_platform | yes | yes |
 | 20261129090000 | buffer_after_bookings | yes | yes |
 | 20261129100000 | rotate_codes_revokes_staff_chats | yes | yes |
+| 20261129110000 | staff_invites | yes | yes |
+| 20261129120000 | link_chat_never_downgrades | yes | yes |
 
 ## Tables
 
@@ -45,6 +47,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | messages | "Talk to staff" log, both directions (`in` from parent, `out` admin reply) | owner/admin read and write; service role all | later (Inbox) |
 | notifications | alert outbox: booking created/cancelled/rescheduled, lead, parent message; one row per audience (admin/provider/parent); written by triggers, read by the bot | service role only | n/a (bot) |
 | summary_log | which workspace/day had its morning schedule sent | service role only | n/a (bot) |
+| staff_invites | single-use staff invites (hash of the code, role, the tutor it is for, expiry, who used it) | service role only | n/a (bot) |
 | chat_links | which business each chat on the shared bot is talking to, as parent/tutor/admin; one current business per chat | service role only | n/a (bot) |
 | code_attempts | failed unlock attempts (5 per chat per 15 min) | service role only | n/a (bot) |
 | channels | a workspace's Telegram/WhatsApp/Instagram connection (`workspace_id` null = the shared Kopi Labs bot): type, external id (bot id / phone_number_id / page id), status. Token lives in Vault; webhook secret and secret ref are hidden from browser roles (column grants) | owner/admin read the safe columns; writes only via functions; service role all | todo (Settings → Channels) |
@@ -99,6 +102,8 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | bot_due_reminders, bot_mark_reminded | 24h/2h reminders to parent and tutor; no instant reminder for late bookings; one at a time | service role | yes | n/a (bot) |
 | bot_due_daily_summaries, bot_mark_summary_sent | morning schedule: admin always, tutors with lessons; once per workspace per local day | service role | yes | n/a (bot) |
 | cancel_service_booking / reschedule_booking now take a 3rd/4th arg `p_actor` (parent/staff/provider) and record `bookings.changed_by`, which decides who is alerted | | | | |
+| bot_create_staff_invite, bot_use_staff_invite | admin chat invites one tutor (code returned once); the tutor's link redeems it (single use, 48h, 5-try lockout, never downgrades an admin chat) | service role | yes | n/a (bot) |
+| bot_list_staff_chats, bot_revoke_staff_chat | list staff chats; an admin removes one person (not themselves) | service role | yes | n/a (bot) |
 | book_slot(slot, …) | legacy: books an old hand-posted slot | authenticated, service | yes | — |
 | cancel_booking(booking, reopen) | legacy: cancels slot-based booking, reopens the slot | authenticated, service | no | — |
 | cancel_service_booking(booking, enforce_cutoff) | cancels; customers (service role) blocked inside the cut-off (default 24h); staff and the booking's own provider never blocked. Returns cancelled/too_late/not_found/legacy | owner/admin, own provider, service role | yes | todo |
@@ -110,6 +115,7 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 |---|---|
 | rls_isolation.sql | workspace A cannot read/write B; provider sees no leads; stranger sees nothing |
 | functions_and_provider_scope.sql | provider sees only own customers/bookings; create_workspace; book_slot + double-book |
+| staff_invites.sql | who can invite, hash-only storage, replace-on-reissue, single use, expiry, lockout, admin chat not downgraded, list, one-person revoke, rotation cancels unused invites |
 | bookable_buffers.sql | break after a booked lesson (even for another service), business-wide gap, 75-minute stepping, ignores garbage/negative settings |
 | bookable_times.sql | hours, off, extra, bookings, buffer, group capacity, access, range limit |
 | book_service.sql | books free time, refuses taken/off-grid/outside/past/inactive, owner yes, provider no |
@@ -151,6 +157,7 @@ Differences a bot builder should know about:
 | 2026-11-28 | Door with no business = "find me a tutor" (matching, January): short quiz (subject, level, area/online; then budget, times, goal, group/1-to-1), shortlist, parent picks. Naming a company skips the quiz | Extends blueprint matching |
 | 2026-11-28 | Company tutors may appear in matching **only if the company and the tutor opt in**, same scoring as independents, labelled with the company name, company accepts the request first | Extends blueprint (matching was independents only) |
 | 2026-11-29 | **Staff recognition in the bot = unlock codes** (`/admin CODE`, `/tutor CODE`) for the pilot. A chat unlocks once and is remembered (`chat_links`) across messages and restarts, so `route_chat` returns its role every time and there is nothing to "resume". No Telegram id is stored on `members` (there is no such column). Rotating the codes sends every tutor/admin chat back to parent. Later, once the web app exists: a one-time "link my account" code binds a Telegram chat to a `members` row so role and removal follow the team | Blueprint silent |
+| 2026-11-29 | **Staff access upgraded to personal invites ("A+")**, superseding the shared-code-only row above: an admin chat creates a single-use, 48-hour invite for one named tutor; the tutor opens `t.me/<bot>?start=join_<code>` and is staff already linked to their own profile. Only a hash of the code is stored. Admins can list and remove one person. Shared `/tutor` `/admin` codes remain as a fallback and for admins. Later: "link my account" from the web app | Blueprint silent |
 | 2026-11-29 | Breaks between lessons: a booked lesson keeps the tutor busy for its own service buffer after it, and a business can set `settings.buffer_between_bookings_min` as a default gap; free times step by lesson length + the larger break | Matches blueprint p.5 ("buffer between bookings") |
 | 2026-11-28 | Monetisation of company referrals: **undecided** (options: free perk, small referral fee, higher plans only). Think before January | Open |
 
@@ -175,7 +182,7 @@ Checked with the Supabase security + performance advisors on the dev project, Su
 - **Replay from scratch is proven (2026-11-28):** on a clean local Supabase (`supabase start`, `supabase db reset`) all 17 migrations apply in order, the seed loads, and `bash supabase/run_tests.sh` passes all 13 test files, run whole in one go. The `kopi_hub_demo_data` migration is deliberately absent from the repo (a later migration drops its function with `if exists`). The hosted dev project is Seoul and dev-only.
 - Security bug found by that replay and fixed in `20261128130000`: `set_channel` let a business owner overwrite the shared bot's token (NULL comparison). The `channels.sql` test now covers it.
 - Alerts only fire for changes made through the functions (bot, cancel/reschedule) and for inserts; staff editing a booking's time directly in the CRM does not alert anyone yet.
-- Tutor identity in the bot is "whoever has the tutor code picks their name". A tutor who leaves keeps access until the owner rotates the codes (which now logs everyone out); there is no per-person revoke yet.
+- Tutor identity in the bot is "whoever has the tutor code picks their name". Removing one person is now possible (`bot_revoke_staff_chat`), but only admin chats can do it, and a staff member who also has the shared code can unlock again until the owner rotates the codes.
 - With a business gap (e.g. 10 min) free times are 15:00, 16:10, 17:20...; a business that wants round hours should leave the gap at 0 and build breaks into tutors' weekly hours.
 - The morning-schedule test only meaningfully checks one business; the other-business case has no admin chat so it passes trivially.
 - Tests run only by hand (`run_tests.sh`); no CI yet. Only the Windows + Docker Desktop path was exercised.

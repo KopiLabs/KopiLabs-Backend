@@ -61,6 +61,9 @@ do $$ declare p uuid; r record; admin_a text := current_setting('test.admin_code
   perform public.choose_workspace(p, 'c1', 'bright-minds');
   if (select role from public.chat_links where chat_id = 'c1' and workspace_id = '10000000-0000-0000-0000-00000000000a') <> 'admin' then raise exception 'FAIL: role downgraded'; end if;
   if (select role from public.unlock_role(p, 'c4', current_setting('test.tutor_code_a'))) <> 'tutor' then raise exception 'FAIL: tutor unlock'; end if;
+  perform public.unlock_role(p, 'c1', current_setting('test.tutor_code_a'));     -- c1 is an admin chat at this point
+  if (select role from public.chat_links where chat_id = 'c1' and workspace_id = '10000000-0000-0000-0000-00000000000a') <> 'admin'
+    then raise exception 'FAIL: tutor code downgraded an admin chat'; end if;
 
   -- Lockout: 5 wrong codes, then even the right one is refused.
   for i in 1..5 loop
