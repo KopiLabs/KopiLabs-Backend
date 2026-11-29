@@ -31,6 +31,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261129100000 | rotate_codes_revokes_staff_chats | yes | yes |
 | 20261129110000 | staff_invites | yes | yes |
 | 20261129120000 | link_chat_never_downgrades | yes | yes |
+| 20261130090000 | web_booking | yes | yes |
 
 ## Tables
 
@@ -104,6 +105,11 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | cancel_service_booking / reschedule_booking now take a 3rd/4th arg `p_actor` (parent/staff/provider) and record `bookings.changed_by`, which decides who is alerted | | | | |
 | bot_create_staff_invite, bot_use_staff_invite | admin chat invites one tutor (code returned once); the tutor's link redeems it (single use, 48h, 5-try lockout, never downgrades an admin chat) | service role | yes | n/a (bot) |
 | bot_list_staff_chats, bot_revoke_staff_chat | list staff chats; an admin removes one person (not themselves) | service role | yes | n/a (bot) |
+| **Web booking page functions** (service role, called by the page's server): full details in `WEB_CONTRACT.md` | | | | |
+| web_get_business(slug) | public details of a business by its handle (no codes, nothing private) | service role | yes | todo (booking page) |
+| web_available_times(workspace, service, from, to, provider?) | free times; "anyone" = one row per start with tutors_free | service role | yes | todo |
+| web_book(…, consent) | books from the page; phone-matched web contact, consent required, anyone picks the least busy tutor, never attaches to a bot user's contact; no rows if the time is gone | service role | yes | todo |
+| phone_key(text) | normalises Singapore phone numbers (+65 optional) for matching; `contacts.phone_key` is kept up to date by a trigger | internal | yes | n/a |
 | book_slot(slot, …) | legacy: books an old hand-posted slot | authenticated, service | yes | — |
 | cancel_booking(booking, reopen) | legacy: cancels slot-based booking, reopens the slot | authenticated, service | no | — |
 | cancel_service_booking(booking, enforce_cutoff) | cancels; customers (service role) blocked inside the cut-off (default 24h); staff and the booking's own provider never blocked. Returns cancelled/too_late/not_found/legacy | owner/admin, own provider, service role | yes | todo |
@@ -115,6 +121,7 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 |---|---|
 | rls_isolation.sql | workspace A cannot read/write B; provider sees no leads; stranger sees nothing |
 | functions_and_provider_scope.sql | provider sees only own customers/bookings; create_workspace; book_slot + double-book |
+| web_booking.sql | business lookup, anyone/tutor times, consent + validation, phone matching, no duplicates, taken/foreign ids refused, anyone picks the least busy tutor, web never attaches to a bot user's contact, alerts, signed-in users blocked |
 | staff_invites.sql | who can invite, hash-only storage, replace-on-reissue, single use, expiry, lockout, admin chat not downgraded, list, one-person revoke, rotation cancels unused invites |
 | bookable_buffers.sql | break after a booked lesson (even for another service), business-wide gap, 75-minute stepping, ignores garbage/negative settings |
 | bookable_times.sql | hours, off, extra, bookings, buffer, group capacity, access, range limit |
@@ -178,6 +185,8 @@ Checked with the Supabase security + performance advisors on the dev project, Su
 | Bot uses the service role (bypasses RLS) | Tenant isolation then depends on the bot passing the right workspace. Safer: a `channels` table (workspace, channel type, encrypted token / Vault secret, webhook secret) and bot functions that resolve the workspace from the channel | **Add `channels` before the bot functions** (blueprint also requires encrypted channel tokens) |
 
 ## Known gaps
+
+- Web booking page: no email/SMS confirmation, no parent self-service cancel/reschedule link, no deposit/payment, no rate limiting in the database (the page's server must add it). A stranger can create web contacts and book real free times by typing a phone number; the next safeguards are rate limits and, later, a phone/email verification step.
 
 - **Replay from scratch is proven (2026-11-28):** on a clean local Supabase (`supabase start`, `supabase db reset`) all 17 migrations apply in order, the seed loads, and `bash supabase/run_tests.sh` passes all 13 test files, run whole in one go. The `kopi_hub_demo_data` migration is deliberately absent from the repo (a later migration drops its function with `if exists`). The hosted dev project is Seoul and dev-only.
 - Security bug found by that replay and fixed in `20261128130000`: `set_channel` let a business owner overwrite the shared bot's token (NULL comparison). The `channels.sql` test now covers it.

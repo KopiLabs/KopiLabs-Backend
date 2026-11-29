@@ -10,7 +10,7 @@ Shared CRM for Singapore SMEs that sell time (tuition first; salon and clinic te
 ## Who owns what
 - `bot/` : the bot. Owned by the bot builder, built from scratch from the blueprint (language and libraries are their choice). It talks to Supabase only through the contract, with no direct table access.
 - `supabase/` : migrations, tests, seed. **Owned by Rif. Do not edit migrations or tests.** If the bot needs something the contract does not offer, write down exactly what (inputs, outputs, when it is called) and ask Rif; do not work around it with raw table writes.
-- `web/` : the web app (not started).
+- `web/` : the web app (Rif). The booking page is specified in `docs/WEB_CONTRACT.md`.
 
 ## Rules
 - The bot calls the database only through the RPC functions in the contract, with the service role key from `.env`. That key bypasses all security, so it never goes in git, logs, a browser, or a chat message.

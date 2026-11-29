@@ -1,0 +1,22 @@
+# Web contract (public booking page)
+
+What the booking page's **server** may call. Same rules as `BOT_CONTRACT.md` §1: HTTP RPC with the service role key, which lives only
+on the server (Next.js route handlers / server actions), never in the browser. The browser talks to our own server routes; those add
+rate limiting and call these functions. Dates `YYYY-MM-DD`, timestamps ISO-8601 with offset. Our refusals are HTTP 400 with the message shown.
+
+URL shape: `book.kopilabs.sg/<slug>` (slug = the business handle). Steps: business -> service -> tutor or "anyone" -> time -> your details -> confirm.
+
+| Function | Returns | Notes |
+|---|---|---|
+| `web_get_business(p_slug)` | `[{workspace_id, name, short_name, address, phone, hours, timezone, labels, branding, levels, cancel_cutoff_hours}]` | Empty = unknown handle (404). Use `labels` for wording (Tutor/Stylist, Lesson/Appointment), `branding` for logo and colours. Nothing private is returned. |
+| `bot_list_services(p_workspace)` | services | Same list the bot shows. |
+| `bot_list_providers(p_workspace, p_service)` | tutors for that service | For the "choose a tutor" step. |
+| `web_available_times(p_workspace, p_service, p_from, p_to, p_provider?)` | `[{start_at, end_at, provider_id, provider_name, tutors_free}]` | With `p_provider`: that tutor's times. Without ("anyone"): one row per start time, `provider_id`/`provider_name` null, `tutors_free` = how many tutors could take it. Max 62 days. Breaks after lessons are already included. |
+| `web_book(p_workspace, p_service, p_start, p_provider, p_parent_name, p_phone, p_email, p_student_name, p_level?, p_mode?, p_consent)` | `[{booking_id, provider_id, provider_name}]` or **no rows** | `p_provider` null = anyone (the free tutor with the fewest lessons that day). **No rows = that time is gone**: show "someone just took it" and reload times. `p_start` must be a returned `start_at`. `p_consent` must be true (the page shows the privacy notice with a tick box). Errors: `Consent is required`, `Parent name is required`, `Student name is required`, `A valid phone number is required`, `Email looks wrong`. |
+
+Behaviour worth knowing:
+- The parent is identified by **phone number** (Singapore: `+65 9123 4567`, `91234567` and `(65) 9123-4567` are the same person). A returning parent keeps one contact and the child is reused by name.
+- A web booking never attaches to a contact that belongs to a Telegram chat, even with the same phone number. So nobody can push bookings into a bot user's account by typing their number. Staff can merge duplicates later.
+- The business's admin chat and the tutor are alerted automatically (same alert inbox as the bot, `source = web`). The parent is **not** emailed or messaged yet.
+
+Not available yet: the parent managing a booking from the web (cancel/reschedule needs a signed link), email confirmations, deposits and payments, branding beyond what `web_get_business` returns, independent-tutor sign-up and profiles (next).
