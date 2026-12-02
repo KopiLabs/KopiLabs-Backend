@@ -4,6 +4,8 @@ What the booking page's **server** may call. Same rules as `BOT_CONTRACT.md` §1
 on the server (Next.js route handlers / server actions), never in the browser. The browser talks to our own server routes; those add
 rate limiting and call these functions. Dates `YYYY-MM-DD`, timestamps ISO-8601 with offset. Our refusals are HTTP 400 with the message shown.
 
+The server side of this contract is implemented in `web/` (Next.js JSON endpoints under `/api`, dummy unstyled pages): see `web/README.md`. The UI calls those endpoints; it never calls the database directly.
+
 URL shape: `book.kopilabs.sg/<slug>` (slug = the business handle). Steps: business -> service -> tutor or "anyone" -> time -> your details -> confirm.
 
 | Function | Returns | Notes |
