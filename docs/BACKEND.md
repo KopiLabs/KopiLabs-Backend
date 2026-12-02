@@ -33,7 +33,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261129120000 | link_chat_never_downgrades | yes | yes |
 | 20261130090000 | web_booking | yes | yes |
 | 20261130100000 | booking_claims | yes | yes |
-| 20261202100000 | self_booking | yes | no (local replay pending: Docker was off) |
+| 20261202100000 | self_booking | yes | yes |
 
 ## Tables
 

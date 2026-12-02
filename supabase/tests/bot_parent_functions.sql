@@ -75,8 +75,9 @@ begin
   if public.bot_book(wa, p1, sa, pb, pg_temp.at(d, '09:00'), 'Ethan') is not null then raise exception 'FAIL: other business provider booked'; end if;
   begin perform public.bot_book(wa, (select id from public.contacts where workspace_id = wb limit 1), sa, pa, pg_temp.at(d, '09:00'), 'X'); raise exception 'FAIL: foreign contact accepted';
   exception when raise_exception then if sqlerrm not like 'Unknown contact%' then raise; end if; end;
-  begin perform public.bot_book(wa, p1, sa, pa, pg_temp.at(d, '09:00'), '   '); raise exception 'FAIL: blank student name accepted';
-  exception when raise_exception then if sqlerrm not like 'Student name%' then raise; end if; end;
+  -- A blank student name means "the booker"; a contact whose name is still unknown cannot do that.
+  begin perform public.bot_book(wa, public.bot_get_or_create_contact(wa, 'telegram', 'nameless-chat'), sa, pa, pg_temp.at(d, '09:00'), '   '); raise exception 'FAIL: nameless self booking accepted';
+  exception when raise_exception then if sqlerrm not like 'Your name%' then raise; end if; end;
 
   -- My bookings: only mine, soonest first.
   if (select count(*) from public.bot_my_bookings(wa, p1)) <> 2 then raise exception 'FAIL: my bookings'; end if;
