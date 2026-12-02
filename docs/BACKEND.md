@@ -33,6 +33,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261129120000 | link_chat_never_downgrades | yes | yes |
 | 20261130090000 | web_booking | yes | yes |
 | 20261130100000 | booking_claims | yes | yes |
+| 20261202100000 | self_booking | yes | no (local replay pending: Docker was off) |
 
 ## Tables
 
@@ -124,6 +125,7 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | rls_isolation.sql | workspace A cannot read/write B; provider sees no leads; stranger sees nothing |
 | functions_and_provider_scope.sql | provider sees only own customers/bookings; create_workspace; book_slot + double-book |
 | booking_claims.sql | code shape/hash-only/24h, lockout, claim moves exactly one booking, reminders reach the chat, single use, no duplicate child, expired/cancelled/foreign refused, signed-in users blocked |
+| self_booking.sql | adult books for themselves: blank student name = the booker (bot and web), no duplicate student record, explicit child name still works, nameless refused |
 | web_booking.sql | business lookup, anyone/tutor times, consent + validation, phone matching, no duplicates, taken/foreign ids refused, anyone picks the least busy tutor, web never attaches to a bot user's contact, alerts, signed-in users blocked |
 | staff_invites.sql | who can invite, hash-only storage, replace-on-reissue, single use, expiry, lockout, admin chat not downgraded, list, one-person revoke, rotation cancels unused invites |
 | bookable_buffers.sql | break after a booked lesson (even for another service), business-wide gap, 75-minute stepping, ignores garbage/negative settings |
@@ -169,6 +171,7 @@ Differences a bot builder should know about:
 | 2026-11-29 | **Staff recognition in the bot = unlock codes** (`/admin CODE`, `/tutor CODE`) for the pilot. A chat unlocks once and is remembered (`chat_links`) across messages and restarts, so `route_chat` returns its role every time and there is nothing to "resume". No Telegram id is stored on `members` (there is no such column). Rotating the codes sends every tutor/admin chat back to parent. Later, once the web app exists: a one-time "link my account" code binds a Telegram chat to a `members` row so role and removal follow the team | Blueprint silent |
 | 2026-11-29 | **Staff access upgraded to personal invites ("A+")**, superseding the shared-code-only row above: an admin chat creates a single-use, 48-hour invite for one named tutor; the tutor opens `t.me/<bot>?start=join_<code>` and is staff already linked to their own profile. Only a hash of the code is stored. Admins can list and remove one person. Shared `/tutor` `/admin` codes remain as a fallback and for admins. Later: "link my account" from the web app | Blueprint silent |
 | 2026-11-30 | **Parents link web and Telegram with a one-time claim link, not a login**: after a web booking the page shows "Get reminders on Telegram" (`?start=claim_<code>`), which moves that one booking into the chat. Web and bot contacts are otherwise never merged automatically. Risk review: leaked link = a stranger could see one child's lesson, so single use, <= 24h, hash-only, first-name-only in the bot, no-store pages | Blueprint silent |
+| 2026-12-02 | **Students are not only children**: A-level, uni, language and music students book for themselves. A blank student name on `bot_book`/`web_book` means "the booker is the student" (no schema change; the student record still sits under the booker's contact; alerts show the same name as student and parent). Pages and the bot should ask "Who is the lesson for? Me / my child" and wording follows. Tutors' kids-safety ID check should apply only to tutors who teach minors | Extends blueprint (assumes parent + child) |
 | 2026-11-29 | Breaks between lessons: a booked lesson keeps the tutor busy for its own service buffer after it, and a business can set `settings.buffer_between_bookings_min` as a default gap; free times step by lesson length + the larger break | Matches blueprint p.5 ("buffer between bookings") |
 | 2026-11-28 | Monetisation of company referrals: **undecided** (options: free perk, small referral fee, higher plans only). Think before January | Open |
 
