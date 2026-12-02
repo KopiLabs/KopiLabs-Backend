@@ -34,6 +34,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261130090000 | web_booking | yes | yes |
 | 20261130100000 | booking_claims | yes | yes |
 | 20261202100000 | self_booking | yes | yes |
+| 20261203100000 | tutor_profiles | yes | yes |
 
 ## Tables
 
@@ -54,6 +55,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | chat_links | which business each chat on the shared bot is talking to, as parent/tutor/admin; one current business per chat | service role only | n/a (bot) |
 | code_attempts | failed unlock attempts (5 per chat per 15 min) | service role only | n/a (bot) |
 | channels | a workspace's Telegram/WhatsApp/Instagram connection (`workspace_id` null = the shared Kopi Labs bot): type, external id (bot id / phone_number_id / page id), status. Token lives in Vault; webhook secret and secret ref are hidden from browser roles (column grants) | owner/admin read the safe columns; writes only via functions; service role all | todo (Settings → Channels) |
+| tutor_profiles | independent tutor's public profile: headline, bio, subjects, levels (Primary to Adult learner), areas, online/in-person, indicative hourly rate, experience, `teaches_minors`, `id_check_status` (none/pending/verified/rejected). Solo workspaces only | members read; writes only via `save_tutor_profile` / `request_id_check`; ID result set by platform owner only | todo |
 | leads | pipeline | owner/admin only | later |
 | bookings | lessons: service + provider + time | owner/admin all; provider reads/updates own | todo |
 | slots | old hand-posted slots (bot only, going away in week 3) | members | — |
@@ -62,7 +64,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | bot_sessions, bot_kv | bot state | read: members; write: service role | — |
 
 Not built yet: packages, invoices, payments, conversations, messages, tasks, automations, audit_log,
-provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, reports.
+match_requests, match_offers, fees, subscriptions, reviews, reports.
 
 ## Functions
 
@@ -112,6 +114,12 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | web_available_times(workspace, service, from, to, provider?) | free times; "anyone" = one row per start with tutors_free | service role | yes | todo |
 | web_book(…, consent) | books from the page; phone-matched web contact, consent required, anyone picks the least busy tutor, never attaches to a bot user's contact; no rows if the time is gone | service role | yes | todo |
 | bot_claim_booking(channel, chat_id, code) | one-time claim of a web booking into a Telegram chat (single use, hashed, <= 24h, moves one booking only, 5-try lockout, business bots refused for other businesses) | service role | yes | n/a (bot) |
+| save_tutor_profile(workspace, headline, bio, subjects, levels, areas, online, in_person, rate_cents, experience_years, teaches_minors) | the solo tutor saves their profile (text trimmed, subjects de-duplicated, levels from a fixed list); unlists them if the change makes them ineligible | signed-in owner of a solo workspace | yes | todo |
+| request_id_check(workspace) | tutor asks for the ID check (none/rejected -> pending) | signed-in owner | yes | todo |
+| admin_set_id_check(provider, status) | platform owner records the check result; anything but `verified` unlists a tutor who teaches minors | service role only | yes | n/a (Rif) |
+| tutor_can_list(workspace) + trigger on `workspaces.listed` | listing rule: complete profile (headline, subject, level, rate, online or in person) AND (does not teach minors OR ID verified). Enforced even if the owner edits `listed` directly | internal | yes | n/a |
+| web_get_tutor(slug) | public profile of one tutor (no phone/email/ids; `id_verified` badge; `listed` flag so unlisted pages can be `noindex`) | service role | yes | todo |
+| web_list_tutors(subject?, level?, limit?) | directory of LISTED tutors, filter by subject text and exact level, max 50 | service role | yes | todo |
 | phone_key(text) | normalises Singapore phone numbers (+65 optional) for matching; `contacts.phone_key` is kept up to date by a trigger | internal | yes | n/a |
 | book_slot(slot, …) | legacy: books an old hand-posted slot | authenticated, service | yes | — |
 | cancel_booking(booking, reopen) | legacy: cancels slot-based booking, reopens the slot | authenticated, service | no | — |
@@ -125,6 +133,7 @@ provider_profiles, match_requests, match_offers, fees, subscriptions, reviews, r
 | rls_isolation.sql | workspace A cannot read/write B; provider sees no leads; stranger sees nothing |
 | functions_and_provider_scope.sql | provider sees only own customers/bookings; create_workspace; book_slot + double-book |
 | booking_claims.sql | code shape/hash-only/24h, lockout, claim moves exactly one booking, reminders reach the chat, single use, no duplicate child, expired/cancelled/foreign refused, signed-in users blocked |
+| tutor_profiles.sql | only the owner edits, validation, minors-teaching tutor cannot list without a verified check (even via direct `listed` edit), tutor cannot verify themselves (function or table), rejection unlists, public reads show only safe fields, directory shows listed tutors only with subject/level filters, business workspaces get no profile, anon blocked |
 | self_booking.sql | adult books for themselves: blank student name = the booker (bot and web), no duplicate student record, explicit child name still works, nameless refused |
 | web_booking.sql | business lookup, anyone/tutor times, consent + validation, phone matching, no duplicates, taken/foreign ids refused, anyone picks the least busy tutor, web never attaches to a bot user's contact, alerts, signed-in users blocked |
 | staff_invites.sql | who can invite, hash-only storage, replace-on-reissue, single use, expiry, lockout, admin chat not downgraded, list, one-person revoke, rotation cancels unused invites |
@@ -172,6 +181,7 @@ Differences a bot builder should know about:
 | 2026-11-29 | **Staff access upgraded to personal invites ("A+")**, superseding the shared-code-only row above: an admin chat creates a single-use, 48-hour invite for one named tutor; the tutor opens `t.me/<bot>?start=join_<code>` and is staff already linked to their own profile. Only a hash of the code is stored. Admins can list and remove one person. Shared `/tutor` `/admin` codes remain as a fallback and for admins. Later: "link my account" from the web app | Blueprint silent |
 | 2026-11-30 | **Parents link web and Telegram with a one-time claim link, not a login**: after a web booking the page shows "Get reminders on Telegram" (`?start=claim_<code>`), which moves that one booking into the chat. Web and bot contacts are otherwise never merged automatically. Risk review: leaked link = a stranger could see one child's lesson, so single use, <= 24h, hash-only, first-name-only in the bot, no-store pages | Blueprint silent |
 | 2026-12-02 | **Students are not only children**: A-level, uni, language and music students book for themselves. A blank student name on `bot_book`/`web_book` means "the booker is the student" (no schema change; the student record still sits under the booker's contact; alerts show the same name as student and parent). Pages and the bot should ask "Who is the lesson for? Me / my child" and wording follows. Tutors' kids-safety ID check should apply only to tutors who teach minors | Extends blueprint (assumes parent + child) |
+| 2026-12-03 | **Independent tutor = a solo workspace** (already existed) plus a `tutor_profiles` row. **Listing** (shown in search/directory/matching) needs a complete profile, and an ID check "verified" if they teach minors; tutors who only teach adults (uni, A-level, adult learners) list without it. The tutor can request the check but only the platform owner sets the result (manual for now). The tutor's own booking link works even when unlisted, so the check gates Kopi Labs recommending them, not their own students | Extends blueprint (ID check was for all independents) |
 | 2026-11-29 | Breaks between lessons: a booked lesson keeps the tutor busy for its own service buffer after it, and a business can set `settings.buffer_between_bookings_min` as a default gap; free times step by lesson length + the larger break | Matches blueprint p.5 ("buffer between bookings") |
 | 2026-11-28 | Monetisation of company referrals: **undecided** (options: free perk, small referral fee, higher plans only). Think before January | Open |
 
@@ -197,6 +207,7 @@ Checked with the Supabase security + performance advisors on the dev project, Su
 
 - **Replay from scratch is proven (2026-11-28):** on a clean local Supabase (`supabase start`, `supabase db reset`) all 17 migrations apply in order, the seed loads, and `bash supabase/run_tests.sh` passes all 13 test files, run whole in one go. The `kopi_hub_demo_data` migration is deliberately absent from the repo (a later migration drops its function with `if exists`). The hosted dev project is Seoul and dev-only.
 - Security bug found by that replay and fixed in `20261128130000`: `set_channel` let a business owner overwrite the shared bot's token (NULL comparison). The `channels.sql` test now covers it.
+- Tutor profiles: no photo, no document upload for the ID check (manual by Rif), no reviews, no email to the tutor when approved; a tutor who teaches minors can still share their own booking link before the check; only solo workspaces have profiles; sign-up itself is Supabase Auth + `create_workspace(name, 'solo')`, with no screen yet.
 - Alerts only fire for changes made through the functions (bot, cancel/reschedule) and for inserts; staff editing a booking's time directly in the CRM does not alert anyone yet.
 - Tutor identity in the bot is "whoever has the tutor code picks their name". Removing one person is now possible (`bot_revoke_staff_chat`), but only admin chats can do it, and a staff member who also has the shared code can unlock again until the owner rotates the codes.
 - With a business gap (e.g. 10 min) free times are 15:00, 16:10, 17:20...; a business that wants round hours should leave the gap at 0 and build breaks into tutors' weekly hours.
@@ -233,5 +244,5 @@ Split: Rif builds the backend; a friend builds the bot from the blueprint. Backe
 1. ~~Cancel/reschedule with cancel cut-off (24h)~~ done.
 2. ~~Templates (tuition/salon/clinic)~~ done.
 3. ~~`channels` table (Vault tokens, resolve workspace from channel)~~ done. ~~Shared-bot routing~~ done. ~~Parent bot functions (contact, consent, services, times, book, my bookings, cancel/reschedule, lead, notify targets)~~ done. **Bot backend complete (2026-11-28):** staff side (info/FAQ, messages, alert outbox, tutor flow) and timers (reminders, morning schedule) done. Handover for the bot builder: `CLAUDE.md`, `docs/BOT_CONTRACT.md`, `supabase/seed.sql`, `supabase/run_tests.sh`.
-4. Independent provider sign-up + profile (provider_profiles).
+4. ~~Independent provider sign-up + profile~~ backend done (2026-12-03). Still to do: the sign-up and profile screens (the first web login), a way to review ID checks (today: SQL / `admin_set_id_check`), tutor photo upload, price per service on the tutor page, email confirmation, public tutor reviews.
 5. Prod (Singapore) project, PDPA basics (consent per contact, audit log); then frontend.

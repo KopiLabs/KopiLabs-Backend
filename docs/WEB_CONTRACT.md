@@ -29,4 +29,13 @@ Behaviour worth knowing:
 - A web booking never attaches to a contact that belongs to a Telegram chat, even with the same phone number. So nobody can push bookings into a bot user's account by typing their number. Staff can merge duplicates later.
 - The business's admin chat and the tutor are alerted automatically (same alert inbox as the bot, `source = web`). The parent is **not** emailed or messaged yet.
 
-Not available yet: the parent managing a booking from the web (the claim link above covers reminders and managing it in Telegram), email confirmations, deposits and payments, branding beyond what `web_get_business` returns, independent-tutor sign-up and profiles (next).
+Not available yet: the parent managing a booking from the web (the claim link above covers reminders and managing it in Telegram), email confirmations, deposits and payments, branding beyond what `web_get_business` returns, tutor photos, reviews.
+
+## Independent tutor pages (same server, service role)
+
+| Function | Returns | Notes |
+|---|---|---|
+| `web_get_tutor(p_slug)` | `[{workspace_id, slug, name, headline, bio, subjects[], levels[], areas[], online, in_person, rate_cents, experience_years, id_verified, listed}]` | Empty = no such tutor (404). A tutor's page is `book.kopilabs.sg/<slug>` and booking works exactly like a business (`web_get_business`, `bot_list_services`, `web_available_times`, `web_book`), because a tutor is a one-person workspace. Show an "ID verified" badge when `id_verified`; add `noindex` when `listed` is false. `rate_cents` is an indicative hourly rate (cents); real prices are on the services. |
+| `web_list_tutors(p_subject?, p_level?, p_limit?)` | `[{slug, name, headline, subjects[], levels[], areas[], online, in_person, rate_cents, experience_years, id_verified}]` | Listed tutors only, newest update first, max 50. `p_subject` matches part of a subject name; `p_level` is one of `Primary, PSLE, Secondary, O-level, N-level, IP, JC / A-level, IB, Polytechnic, University, Adult learner`. |
+
+Tutor sign-up (signed-in browser, anon key + the user's session; no server needed): sign in with Supabase Auth, call `create_workspace(name, 'solo', 'tuition')`, then `save_tutor_profile(...)` (see `docs/BACKEND.md`). To be listed the profile must be complete, and a tutor who ticks "I teach under-18s" needs the ID check (`request_id_check`, then Kopi Labs verifies). Wording for adult students: see "Adult students" above.
