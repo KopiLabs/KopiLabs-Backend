@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getBusiness, rpc, safeMessage } from "@/lib/db";
-import { allow, clientIp } from "@/lib/limit";
+import { allow } from "@/lib/limit";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // The response carries a one-time claim link: never cache it, never send it as a referrer, never log it (docs/WEB_CONTRACT.md).
@@ -13,7 +13,7 @@ type Booked = { booking_id: string; provider_id: string; provider_name: string; 
 // { service_id, start_at, provider_id|null, name, phone, email?, student_name?, level?, mode?, consent }
 // student_name empty = the person booking is the student (adult learners). consent must be true.
 export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
-  if (!allow(`book:${clientIp(req)}`, 5, 10 * 60_000)) return reply({ error: "slow_down" }, 429);
+  if (!(await allow(req, "book", 5, 600))) return reply({ error: "slow_down" }, 429);
   const { slug } = await params;
   let b: Record<string, unknown>;
   try {

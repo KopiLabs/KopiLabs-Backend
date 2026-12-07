@@ -24,7 +24,7 @@ The `/book` response contains a one-time claim link. It is sent with `Cache-Cont
 
 ## Not built / do before launch
 - Real design and copy (homepage, booking page, tutor pages). The dummy homepage must only list what is live (see `docs/BACKEND.md`).
-- Rate limiting is in memory per server instance (`src/lib/limit.ts`): add Vercel Firewall rate limits and a bot check on `/book`.
+- Rate limiting is counted in the database (`web_allow`, via `src/lib/limit.ts`): 5 bookings per 10 minutes and 60 time lookups per minute per address. It slows one sender, not many; add a bot check on `/book` before launch.
 - No email confirmation, no manage/cancel on the web (the claim link covers Telegram), no payments.
 - Tutor sign-up and profile screens (Supabase Auth in the browser, then `create_workspace(name, 'solo')` and `save_tutor_profile`; see `docs/BACKEND.md`), and the owner dashboard.
 - The slug `tutors` is not reserved in the database, so a business named that would be shadowed by `/tutors`. Reserve it (and `login`, `signup`, `privacy`, `terms`) in a migration before launch.

@@ -37,6 +37,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261203100000 | tutor_profiles | yes | yes |
 | 20261207100000 | pilot_requests | yes | yes |
 | 20261207110000 | connect_centre_bot | yes | yes |
+| 20261207120000 | audit_limits_reserved | yes | yes |
 
 ## Tables
 
@@ -60,6 +61,8 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | tutor_profiles | independent tutor's public profile: headline, bio, subjects, levels (Primary to Adult learner), areas, online/in-person, indicative hourly rate, experience, `teaches_minors`, `id_check_status` (none/pending/verified/rejected). Solo workspaces only | members read; writes only via `save_tutor_profile` / `request_id_check`; ID result set by platform owner only | todo |
 | consent_records | which privacy notice a contact agreed to (version, channel, text hash, time) | service role only | n/a |
 | staff_threads | "talk to staff" state per parent (bot/staff, who closed it) plus the bot's own ids/times | service role only | later (Inbox) |
+| audit_log | who changed which record and which fields (never the values); written only by triggers; no retention limit yet | owner/admin read their business; nobody writes | todo |
+| rate_hits | website rate limit counters (scrambled keys, kept 1 day) | service role only | n/a |
 | leads | pipeline | owner/admin only | later |
 | bookings | lessons: service + provider + time | owner/admin all; provider reads/updates own | todo |
 | slots | old hand-posted slots (bot only, going away in week 3) | members | — |
@@ -125,6 +128,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | web_get_tutor(slug) | public profile of one tutor (no phone/email/ids; `id_verified` badge; `listed` flag so unlisted pages can be `noindex`) | service role | yes | todo |
 | web_list_tutors(subject?, level?, limit?) | directory of LISTED tutors, filter by subject text and exact level, max 50 | service role | yes | todo |
 | bot_get_consent / bot_open_thread / bot_close_thread / bot_get_thread / bot_set_thread_data | consent record read; talk-to-staff state (staff actions checked per business) | service role | yes | n/a (bot) |
+| web_allow(key, max, window_seconds) | shared rate limit for the public website | service role | yes | yes |
 | phone_key(text) | normalises Singapore phone numbers (+65 optional) for matching; `contacts.phone_key` is kept up to date by a trigger | internal | yes | n/a |
 | book_slot(slot, …) | legacy: books an old hand-posted slot | authenticated, service | yes | — |
 | cancel_booking(booking, reopen) | legacy: cancels slot-based booking, reopens the slot | authenticated, service | no | — |
@@ -140,6 +144,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | booking_claims.sql | code shape/hash-only/24h, lockout, claim moves exactly one booking, reminders reach the chat, single use, no duplicate child, expired/cancelled/foreign refused, signed-in users blocked |
 | tutor_profiles.sql | only the owner edits, validation, minors-teaching tutor cannot list without a verified check (even via direct `listed` edit), tutor cannot verify themselves (function or table), rejection unlists, public reads show only safe fields, directory shows listed tutors only with subject/level filters, business workspaces get no profile, anon blocked |
 | pilot_requests.sql | reply role check, used-once codes, consent before booking + record, PDPA contact, ids in My bookings, trial flag, level rule, one trial per child, minimum notice, thread open/close/data, anon blocked |
+| audit_limits.sql | audit trail without values, per-business read, not editable, rate limit, reserved page names |
 | self_booking.sql | adult books for themselves: blank student name = the booker (bot and web), no duplicate student record, explicit child name still works, nameless refused |
 | web_booking.sql | business lookup, anyone/tutor times, consent + validation, phone matching, no duplicates, taken/foreign ids refused, anyone picks the least busy tutor, web never attaches to a bot user's contact, alerts, signed-in users blocked |
 | staff_invites.sql | who can invite, hash-only storage, replace-on-reissue, single use, expiry, lockout, admin chat not downgraded, list, one-person revoke, rotation cancels unused invites |
@@ -216,12 +221,13 @@ Checked with the Supabase security + performance advisors on the dev project, Su
 - **Replay from scratch is proven (2026-11-28):** on a clean local Supabase (`supabase start`, `supabase db reset`) all 17 migrations apply in order, the seed loads, and `bash supabase/run_tests.sh` passes all 13 test files, run whole in one go. The `kopi_hub_demo_data` migration is deliberately absent from the repo (a later migration drops its function with `if exists`). The hosted dev project is Seoul and dev-only.
 - Security bug found by that replay and fixed in `20261128130000`: `set_channel` let a business owner overwrite the shared bot's token (NULL comparison). The `channels.sql` test now covers it.
 - Tutor profiles: no photo, no document upload for the ID check (manual by Rif), no reviews, no email to the tutor when approved; a tutor who teaches minors can still share their own booking link before the check; only solo workspaces have profiles; sign-up itself is Supabase Auth + `create_workspace(name, 'solo')`, with no screen yet.
-- Still open from the bot builder's list (not pilot blocking): save a chat's business only after consent (#34, #36), delivery tracked per chat with a failed call (#38), staff swipe-reply and claiming a thread (#48-50), audit log (#3, needed before real data), lead at first contact and pipelines (#4-8). A centre with its own bot is still reachable on the shared bot.
+- Still open from the bot builder's list (not pilot blocking): save a chat's business only after consent (#34, #36), delivery tracked per chat with a failed call (#38), staff swipe-reply and claiming a thread (#48-50), lead at first contact and pipelines (#4-8). A centre with its own bot is still reachable on the shared bot.
 - Alerts only fire for changes made through the functions (bot, cancel/reschedule) and for inserts; staff editing a booking's time directly in the CRM does not alert anyone yet.
 - Tutor identity in the bot is "whoever has the tutor code picks their name". Removing one person is now possible (`bot_revoke_staff_chat`), but only admin chats can do it, and a staff member who also has the shared code can unlock again until the owner rotates the codes.
 - With a business gap (e.g. 10 min) free times are 15:00, 16:10, 17:20...; a business that wants round hours should leave the gap at 0 and build breaks into tutors' weekly hours.
 - The morning-schedule test only meaningfully checks one business; the other-business case has no admin chat so it passes trivially.
-- Tests run only by hand (`run_tests.sh`); no CI yet. Only the Windows + Docker Desktop path was exercised.
+- CI (`.github/workflows/tests.yml`) replays the database, runs the SQL tests and builds the web app on pushes to main and on pull requests.
+- Audit log: reading data is not logged, changes by the bot or website are recorded as 'server' without saying which chat, and there is no retention rule.
 - Seed businesses are inserted directly, so only `bright-minds` has the full `settings` keys.
 
 - Phone-number match on the shared bot ("are you a parent at X?") not built; needs phone normalisation and a confirm step.
@@ -230,7 +236,7 @@ Checked with the Supabase security + performance advisors on the dev project, Su
 - Tutor and admin codes of different workspaces could in theory collide across columns (each column is unique; astronomically unlikely with 10 random chars, older 8-char codes less so). Rotate codes on existing workspaces.
 
 - Real two-connection concurrency is still untested (tests run in one session); the exclusion constraint now guarantees no overlap regardless.
-- No minimum-notice, booking-window or slot-interval settings (Cal.com has all three); fixed grid for now.
+- No booking-window or slot-interval settings (Cal.com has both); fixed grid for now. Minimum notice exists (`settings.min_notice_minutes`).
 - Bookings inserted directly for a group service must set `exclusive = false`, or the constraint treats them as one-to-one.
 - `provider_services` does not check provider and service belong to the same workspace.
 - `add_member` cannot invite someone without a login yet.
