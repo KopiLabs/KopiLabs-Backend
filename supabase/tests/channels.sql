@@ -91,5 +91,19 @@ do $$ begin
   if exists (select 1 from vault.secrets where name = 'channel:telegram:123456789') then raise exception 'FAIL: vault secret left behind'; end if;
 end $$;
 
+-- Kopi Labs (service role) can connect a centre's own bot; it still cannot take over a bot that belongs elsewhere.
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+do $$
+declare c uuid;
+begin
+  c := public.set_channel('10000000-0000-0000-0000-00000000000b', 'telegram', '777', '777:AAFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE1');
+  if (select workspace_id from public.resolve_channel('telegram', '777')) <> '10000000-0000-0000-0000-00000000000b' then raise exception 'FAIL: service role connect'; end if;
+  begin perform public.set_channel('10000000-0000-0000-0000-00000000000b', 'telegram', '888', '888:AAFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE4');
+    raise exception 'FAIL: service role took over the shared bot';
+  exception when raise_exception then if sqlerrm not like 'This channel is already%' then raise; end if; end;
+end $$;
+reset role;
+
 select 'PASS' as result;
 rollback;

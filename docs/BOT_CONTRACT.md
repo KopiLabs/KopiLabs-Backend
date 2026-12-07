@@ -53,7 +53,7 @@ The calls in this file were checked against the real local HTTP API (arrays, sca
 ## 2. The model in one minute
 
 - **Workspace** = one business (or one solo tutor). Every call below is scoped to a workspace id.
-- **One shared Kopi Labs bot** serves all customers (decision 2026-11-28). A business can also connect its own bot (`channels` with a workspace); both work with the same calls.
+- **Each centre has its own bot** (decision 2026-12-07); the shared Kopi Labs bot is for matching, demos and independent tutors. Both work with the same calls.
 - **Contact** = a parent (kind `parent`) or a student linked to a parent. **Provider** = tutor/stylist/practitioner. **Service** = what is booked. **Booking** = service + provider + time.
 - **Subjects and levels are part of the service, not separate filters.** A tuition centre defines services like "Primary Maths 60 min" or "Sec English 90 min" (the seed has generic ones), and `bot_list_providers(service)` returns the tutors who deliver that service. So the parent flow is: pick a service -> pick a tutor (or "anyone") -> pick a time. The parent's level is passed to `bot_book` as free text and saved on the student.
 - **Roles in a chat**: `parent` (default), `tutor` (after the tutor code), `admin` (after the admin code). A chat can hold a different role in different businesses.
@@ -161,7 +161,7 @@ Replying to a parent: when the admin answers a `message_from_parent`, call `bot_
 ## 8. Channels and tokens
 
 - The shared bot's token lives in your `.env` (you need it to talk to Telegram) **and** is registered with `register_platform_channel` so `route_chat` can recognise the bot id. `.env` is never committed.
-- A business's own bot: its owner connects it in the web app; the bot server gets its token with `get_channel_token(p_channel)` (text, or `null` if disabled) and its webhook secret from `resolve_channel(p_type, p_external_id)` → `[{channel_id, workspace_id, webhook_secret}]`. Use the webhook secret as Telegram's `secret_token` and reject updates without it.
+- A business's own bot: connect it once with `set_channel(p_workspace, 'telegram', p_external_id, p_token)` using the service role (an owner screen comes later); the bot server gets its token with `get_channel_token(p_channel)` (text, or `null` if disabled) and its webhook secret from `resolve_channel(p_type, p_external_id)` → `[{channel_id, workspace_id, webhook_secret}]`. Use the webhook secret as Telegram's `secret_token` and reject updates without it.
 - Do not log tokens, service keys, unlock codes, or message bodies at info level.
 
 ## 9. Things the bot must handle
