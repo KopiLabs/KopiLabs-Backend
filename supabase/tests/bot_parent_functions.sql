@@ -62,6 +62,7 @@ begin
   if (select count(*) from public.bot_available_times(wa, sb, d, d)) <> 0 then raise exception 'FAIL: other business times leaked'; end if;
 
   -- Booking.
+  perform public.bot_record_consent(wa, p2);
   bk := public.bot_book(wa, p1, sa, pa, pg_temp.at(d, '10:00'), 'Ethan', 'Sec 1-2');
   if bk is null then raise exception 'FAIL: bot_book refused a free time'; end if;
   select b.source, b.parent_contact_id, b.student_contact_id into r, p1b, near from public.bookings b where b.id = bk;  -- p1b/near reused as scratch
@@ -76,6 +77,7 @@ begin
   begin perform public.bot_book(wa, (select id from public.contacts where workspace_id = wb limit 1), sa, pa, pg_temp.at(d, '09:00'), 'X'); raise exception 'FAIL: foreign contact accepted';
   exception when raise_exception then if sqlerrm not like 'Unknown contact%' then raise; end if; end;
   -- A blank student name means "the booker"; a contact whose name is still unknown cannot do that.
+  perform public.bot_record_consent(wa, public.bot_get_or_create_contact(wa, 'telegram', 'nameless-chat'));
   begin perform public.bot_book(wa, public.bot_get_or_create_contact(wa, 'telegram', 'nameless-chat'), sa, pa, pg_temp.at(d, '09:00'), '   '); raise exception 'FAIL: nameless self booking accepted';
   exception when raise_exception then if sqlerrm not like 'Your name%' then raise; end if; end;
 

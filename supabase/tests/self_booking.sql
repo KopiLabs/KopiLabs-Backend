@@ -17,6 +17,7 @@ declare wa uuid := '10000000-0000-0000-0000-00000000000a'; sa uuid := '50000000-
 begin
   -- Bot, name known: blank student name books under the contact's own name.
   c1 := public.bot_get_or_create_contact(wa, 'telegram', 'tg1', 'Aisha Rahman');
+  perform public.bot_record_consent(wa, c1);
   b := public.bot_book(wa, c1, sa, t1, pg_temp.at(d, '09:00'), '');
   if b is null or (select student_name from public.bookings where id = b) <> 'Aisha Rahman' then raise exception 'FAIL: bot self booking name'; end if;
   if (select count(*) from public.bot_my_bookings(wa, c1)) <> 1 then raise exception 'FAIL: bot self booking not listed'; end if;
@@ -29,6 +30,7 @@ begin
 
   -- Bot, name unknown (placeholder): refuse with a clear message.
   c2 := public.bot_get_or_create_contact(wa, 'telegram', 'tg2');
+  perform public.bot_record_consent(wa, c2);
   begin perform public.bot_book(wa, c2, sa, t1, pg_temp.at(d + 1, '09:00'), ''); raise exception 'FAIL: nameless self booking accepted';
   exception when raise_exception then if sqlerrm <> 'Your name is required' then raise; end if; end;
 

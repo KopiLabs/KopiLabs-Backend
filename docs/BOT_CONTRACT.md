@@ -92,14 +92,15 @@ All take `p_workspace` (from `route_chat`). `contact` = the parent contact id fr
 | Function | Returns | Notes |
 |---|---|---|
 | `bot_get_or_create_contact(p_workspace, p_channel, p_chat_id, p_name?, p_phone?)` | contact id | `p_channel` = `telegram`. Call on first contact; pass the Telegram first name. Fills a placeholder name and empty phone once, never overwrites. Error `Unknown workspace`. |
-| `bot_record_consent(p_workspace, p_contact)` | void | Call after the parent taps "I agree" on the privacy notice (PDPA). Keeps the first timestamp. |
-| `bot_get_info(p_workspace)` | `[{name, address, phone, hours, timezone, labels, settings}]` | `labels` = how this business names things (Tutor/Stylist, Student/Client, Lesson/Appointment). Use them in messages. `settings.cancel_cutoff_hours`, `settings.levels`, `settings.trial_times` are useful. |
+| `bot_record_consent(p_workspace, p_contact, p_version?, p_channel?, p_text_hash?)` | void | Call after the parent taps "I agree" on the privacy notice (PDPA). `consent_at` keeps the first time; one record is kept per distinct notice (version, channel, hash). **`bot_book` refuses a contact that has not agreed** (`Consent is required`). |
+| `bot_get_consent(p_workspace, p_contact)` | `[{consent_at, version, channel, text_hash, agreed_at}]` or empty | Latest record. Ask again when `version` differs from `privacy_notice_version`. |
+| `bot_get_info(p_workspace)` | `[{name, address, phone, hours, timezone, labels, settings, pdpa_contact_name, pdpa_contact_email, privacy_notice_version}]` | `labels` = how this business names things (Tutor/Stylist, Student/Client, Lesson/Appointment). Use them in messages. `settings.cancel_cutoff_hours`, `settings.levels`, `settings.trial_times` are useful. |
 | `bot_get_faq(p_workspace)` | `[{id, title, keywords, answer}]` | In display order. Match user text against `keywords`; otherwise show titles as buttons. |
-| `bot_list_services(p_workspace)` | `[{id, name, duration_min, price_cents, mode, capacity}]` | Active services. `capacity > 1` = group class. `mode` = `in_person`, `online` or `both`. |
+| `bot_list_services(p_workspace)` | `[{id, name, duration_min, price_cents, mode, capacity, is_trial, eligible_field, eligible_values}]` | Active services. `is_trial` = a trial lesson (one per child). `eligible_field` is `level` when only the listed `eligible_values` may book (null = anyone; an empty level is never refused). `capacity > 1` = group class. `mode` = `in_person`, `online` or `both`. |
 | `bot_list_providers(p_workspace, p_service)` | `[{id, name}]` | Tutors who offer that service. |
 | `bot_available_times(p_workspace, p_service, p_from, p_to, p_provider?)` | `[{provider_id, provider_name, start_at, end_at}]` | Free start times, soonest first, max 62 days. They already include the break after lessons (the service's buffer or the business default `settings.buffer_between_bookings_min`, whichever is larger; the seed business uses 10 minutes, so times step 15:00, 16:10, ...), so show exactly what is returned and do not add your own gap. Past times and taken times are excluded. Without `p_provider` you get every tutor's times ("anyone"). |
-| `bot_book(p_workspace, p_contact, p_service, p_provider, p_start, p_student_name, p_level?, p_mode?)` | booking id, or `null` | `null` = the time is no longer free (someone else got it): tell the parent and re-query times. `p_start` must be one of the `start_at` values returned. Creates the student record once per parent+name. `p_mode` = `centre` or `online`. **Booking for yourself (adult student):** send `p_student_name` as `''`; the lesson is booked under the contact's own name, so pass the person's Telegram name to `bot_get_or_create_contact` first, and ask "Who is the lesson for? Me / my child" (child -> ask the name). Errors: `Unknown contact`, `Your name is required` (self booking but the contact's name is still the placeholder), `Student name is required` (over 80 chars). |
-| `bot_my_bookings(p_workspace, p_contact)` | `[{booking_id, service_name, provider_name, student_name, start_at, end_at, mode}]` | Upcoming confirmed lessons, soonest first. |
+| `bot_book(p_workspace, p_contact, p_service, p_provider, p_start, p_student_name, p_level?, p_mode?)` | booking id, or `null` | `null` = the time is no longer free (someone else got it): tell the parent and re-query times. `p_start` must be one of the `start_at` values returned. Creates the student record once per parent+name. `p_mode` = `centre` or `online`. **Booking for yourself (adult student):** send `p_student_name` as `''`; the lesson is booked under the contact's own name, so pass the person's Telegram name to `bot_get_or_create_contact` first, and ask "Who is the lesson for? Me / my child" (child -> ask the name). Errors: `Unknown contact`, `Consent is required`, `Not eligible for this level`, `Trial already used`, `Your name is required` (self booking but the contact's name is still the placeholder), `Student name is required` (over 80 chars). |
+| `bot_my_bookings(p_workspace, p_contact)` | `[{booking_id, service_name, provider_name, student_name, start_at, end_at, mode, service_id, provider_id, student_contact_id}]` | Upcoming confirmed lessons, soonest first. |
 | `bot_cancel(p_workspace, p_contact, p_booking)` | text | `cancelled`, `too_late`, `not_found`, `legacy`. `too_late` = inside the business's cut-off (default 24h): tell the parent to message staff (offer `bot_send_staff_message`). `not_found` also covers someone else's booking. |
 | `bot_reschedule(p_workspace, p_contact, p_booking, p_new_start)` | text | `rescheduled`, `too_late`, `unavailable` (new time not free; booking unchanged), `not_found`, `legacy`. |
 | `bot_create_lead(p_workspace, p_contact, p_parent_name, p_student_name, p_phone, p_level?, p_subject?, p_preferred_time?)` | lead id | Free-trial sign-up. Errors: `Parent name and phone are required`, `Unknown contact`. |
@@ -136,6 +137,20 @@ Bookings are made from several places (this bot, the web booking page, the CRM),
 Replying to a parent: when the admin answers a `message_from_parent`, call `bot_reply_to_contact(p_workspace, p_contact, p_body, p_admin_chat?)` (`p_contact` = `payload.contact_id`). It logs the reply and returns `[{channel_id, channel_type, chat_id}]`: send the text to those chats. Errors: `Unknown contact`, `Message must be 1 to 2000 characters`.
 
 `bot_notify_targets(p_workspace)` → `[{channel_id, channel_type, chat_id, role}]` lists the admin chats if you need them directly.
+
+### Talk to staff: who the parent is talking to
+| Function | Returns | Notes |
+|---|---|---|
+| `bot_open_thread(p_workspace, p_contact, p_reason?)` | boolean | `true` = this call handed the parent to staff; `false` = already with staff. Opening again after a close starts with empty `bot_data`. |
+| `bot_close_thread(p_workspace, p_contact, p_staff_chat?)` | boolean | Omit `p_staff_chat` when the parent ends it ("I don't need help"). With it, the chat must be an admin of **that** business (`Not allowed`). `true` = this call closed it. |
+| `bot_get_thread(p_workspace, p_contact)` | `[{status, reason, handed_off_at, assigned_to, closed_at, closed_by, bot_data}]` or empty | `status` `bot`/`staff`. `closed_by` is `parent` or `staff:<chat id>`. Use it after a restart. |
+| `bot_set_thread_data(p_workspace, p_contact, p_data)` | boolean | Your own JSON object (max 4000 bytes), saved whole. **Ids and times only: no message text, names or phones.** `false` = no thread yet. |
+
+**Replying:** `bot_reply_to_contact` now requires `p_admin_chat` to be an admin chat of that business, else `Not allowed`. Staff actions on an alert are checked against the alert's own business, not the chat's current one.
+
+**One-time links:** `bot_claim_booking` and `bot_use_staff_invite` can now raise `This link was already used` when two taps arrive together: treat it like an expired link.
+
+**Minimum notice:** a business can set `settings.min_notice_minutes` (default 0). Free times and booking respect it for parents; nothing for the bot to calculate.
 
 ## 7. Timers (the bot runs these; the database sends nothing)
 

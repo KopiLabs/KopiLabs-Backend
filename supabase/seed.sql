@@ -73,3 +73,6 @@ insert into public.faq(workspace_id, title, keywords, answer, sort) values
 
 -- The shared bot. Fake token: replace before talking to Telegram.
 select public.register_platform_channel('telegram', '123456789', '123456789:AAFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE1');
+
+-- The seed's trial lesson is flagged for "Book a trial" (one per child).
+update public.services set is_trial = true where name like 'Trial class%';

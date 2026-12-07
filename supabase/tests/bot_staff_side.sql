@@ -39,6 +39,8 @@ declare wa uuid := '10000000-0000-0000-0000-00000000000a'; wb uuid := '10000000-
 begin
   p1 := public.bot_get_or_create_contact(wa, 'telegram', '111', 'Mrs Lee', '+65 9123 4567');
   p2 := public.bot_get_or_create_contact(wa, 'telegram', '222', 'Mr Rahman');
+  perform public.bot_record_consent(wa, p1);
+  perform public.bot_record_consent(wa, p2);
 
   -- Info and FAQ: this business only, in order.
   if (select name from public.bot_get_info(wa)) <> 'A' then raise exception 'FAIL: info'; end if;

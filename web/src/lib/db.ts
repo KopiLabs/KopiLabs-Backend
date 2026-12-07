@@ -34,6 +34,8 @@ const SAFE_MESSAGES = new Set([
   "Student name is required",
   "A valid phone number is required",
   "Email looks wrong",
+  "Not eligible for this level",
+  "Trial already used",
 ]);
 export const safeMessage = (e: unknown) => (e instanceof DbError && SAFE_MESSAGES.has(e.message) ? e.message : null);
 
