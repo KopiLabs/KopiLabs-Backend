@@ -38,6 +38,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261207100000 | pilot_requests | yes | yes |
 | 20261207110000 | connect_centre_bot | yes | yes |
 | 20261207120000 | audit_limits_reserved | yes | yes |
+| 20261210160000 | bot_list_students | yes | yes |
 
 ## Tables
 
@@ -101,6 +102,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | bot_available_times(workspace, service, from, to, provider?) | free times with provider names, from `bookable_times` | service role | yes | n/a (bot) |
 | bot_book(workspace, contact, service, provider, start, student_name, level?, mode?) | creates/reuses the student contact linked to the parent, books via `book_service` (source 'bot'); returns id or null if the time went | service role | yes | n/a (bot) |
 | bot_my_bookings(workspace, contact) | parent's upcoming confirmed bookings | service role | yes | n/a (bot) |
+| bot_list_students(workspace, contact) | a parent's children (id, name, level), by name; read only; empty for another business's or unknown contact | service role | yes | n/a (bot) |
 | bot_cancel(workspace, contact, booking) / bot_reschedule(workspace, contact, booking, new_start) | own bookings only; 24h cut-off applies; results cancelled/rescheduled/too_late/unavailable/not_found/legacy | service role | yes | n/a (bot) |
 | bot_create_lead(workspace, contact, parent_name, student_name, phone, level?, subject?, preferred_time?) | free-trial sign-up becomes a lead (source bot, stage new) | service role | yes | n/a (bot) |
 | bot_notify_targets(workspace) | admin chats to alert about bookings, cancellations, leads, messages | service role | yes | n/a (bot) |
@@ -154,6 +156,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | team_and_cancel.sql | add_member, workspace_team, cancel/reschedule with cut-off, own-provider and stranger rules |
 | bot_staff_side.sql | FAQ/info scope, who hears each alert (booking/cancel/reschedule by parent/tutor), no false cancel on reschedule, leads, messages and replies, tutor linking, hours/leave/extra weeks, tutor week, outbox blocked for signed-in users |
 | bot_reminders_summaries.sql | 24h then 2h, no instant reminder for late bookings, smallest hour only, no-chat parent skipped, past/cancelled/far ignored, daily schedule timing/once per day/per audience, signed-in users blocked |
+| bot_list_students.sql | a parent's children by name with levels, another parent's not listed, another business's not listed (either way), empty for no children / unknown id / a student id, browser roles blocked |
 | bot_parent_functions.sql | contacts reuse/isolation, consent, services/times scoping, booking + student contact, double-book, foreign contact/service/provider refused, my bookings, cancel/reschedule ownership + cut-off, leads, notify targets, signed-in users blocked |
 | main_bot_routing.sql | slugs + constraints, deep link / remembered / ask routing, listed vs unlisted search, switching, role never downgraded, unlock + lockout, business-bot ignores start param, no plan self-upgrade, codes hidden, rotation |
 | channels.sql | owner-only connect, reconnect in place, secrets hidden from browser roles, no hijack across workspaces, service-role resolve/token, disabled channel inert, remove deletes the Vault secret |
