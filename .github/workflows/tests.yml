@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.5.0    # pinned: the bot builder runs the same CLI locally
       - run: supabase start      # applies every migration and the seed from scratch
       - run: bash supabase/run_tests.sh
   web:
