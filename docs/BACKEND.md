@@ -40,6 +40,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261207120000 | audit_limits_reserved | yes | yes |
 | 20261210160000 | bot_list_students | yes | yes |
 | 20261211100000 | bot_find_contact | yes | yes |
+| 20261213120000 | bot_set_student_level | yes | yes |
 
 ## Tables
 
@@ -106,6 +107,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | bot_my_bookings(workspace, contact) | parent's upcoming confirmed bookings | service role | yes | n/a (bot) |
 | bot_list_students(workspace, contact) | a parent's children (id, name, level, level_set_at), by name; read only; level_set_at = latest of created_at, an audited level change, custom.level_set_at; empty for another business's or unknown contact | service role | yes | n/a (bot) |
 | bot_cancel(workspace, contact, booking) / bot_reschedule(workspace, contact, booking, new_start) | own bookings only; 24h cut-off applies; results cancelled/rescheduled/too_late/unavailable/not_found/legacy | service role | yes | n/a (bot) |
+| bot_set_student_level(workspace, contact, student, level) | a parent changes or confirms their own child's level: writes contacts.level and custom.level_set_at; `saved` / `not_found`; refuses an empty level and no consent | service role | yes | n/a (bot) |
 | bot_create_lead(workspace, contact, parent_name, student_name, phone, level?, subject?, preferred_time?) | free-trial sign-up becomes a lead (source bot, stage new) | service role | yes | n/a (bot) |
 | bot_notify_targets(workspace) | admin chats to alert about bookings, cancellations, leads, messages | service role | yes | n/a (bot) |
 | **Staff-side bot functions**: full argument/return/error details in `BOT_CONTRACT.md` §4-§7 | | | | |
@@ -161,6 +163,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | bot_list_students.sql | a parent's children by name with levels, level_set_at (not moved by other changes, bad custom value ignored), another parent's not listed, another business's not listed (either way), empty for no children / unknown id / a student id, browser roles blocked |
 | bot_parent_functions.sql | contacts reuse/isolation, consent, services/times scoping, booking + student contact, double-book, foreign contact/service/provider refused, my bookings, cancel/reschedule ownership + cut-off, leads, notify targets, signed-in users blocked |
 | bot_find_contact.sql | unknown chat gives no row and creates none, placeholder, latest consent version, has_phone true/false (blank = none, no phone column returned), another business / channel / a student gives nothing, browser roles blocked |
+| bot_set_student_level.sql | own child saved (trimmed, time written, other custom kept), confirm again, another parent / business / unknown id = not_found and unchanged, empty or long level and no consent refused, audited, browser roles blocked |
 | main_bot_routing.sql | slugs + constraints, deep link / remembered / ask routing, listed vs unlisted search, switching, role never downgraded, unlock + lockout, business-bot ignores start param, no plan self-upgrade, codes hidden, rotation |
 | channels.sql | owner-only connect, reconnect in place, secrets hidden from browser roles, no hijack across workspaces, service-role resolve/token, disabled channel inert, remove deletes the Vault secret |
 | bookings_no_overlap.sql | exclusion constraint: partial/exact overlap refused, back-to-back and other providers fine, cancelled/late-cancelled/group seats do not block |
