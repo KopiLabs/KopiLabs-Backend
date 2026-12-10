@@ -18,6 +18,49 @@ Shared CRM for Singapore SMEs that sell time (tuition first; salon and clinic te
 - Work on a branch (`bot/<topic>`), open a pull request, Rif reviews. `main` is live.
 - Never commit `.env` files, tokens, or customer data. All sample data is fake.
 
+## Pull requests from the bot builder (`bot/<topic>` branches)
+
+The bot builder may propose backend changes the bot needs, by pull request
+only. There is no branch protection, so this is an agreement. The bot
+builder is an org owner but uses those rights only for `bot/` branches, PRs,
+labels and issues, and merging low-risk PRs under the 2-day rule: never
+`main`, settings, members, secrets or Actions.
+
+- **What they may add:** new files only, `supabase/migrations/<timestamp>_bot_<topic>.sql`
+  and `supabase/tests/bot_<topic>.sql`, plus updates to `docs/BACKEND.md`
+  and `docs/BOT_CONTRACT.md`. They never edit existing migrations or tests,
+  never push to `main`, and never touch the online Supabase project.
+- **Low-risk PR:** only adds new `bot_*` functions (no table changes,
+  replaces none of your functions). If the CI `database` job passes and you
+  haven't replied in **2 days**, the bot builder may merge it. The `web` job
+  can fail for reasons unrelated to the PR; the PR says so if it does.
+- **Risky PR:** changes a table, a trigger, or replaces any existing
+  function. **Always waits for your review.**
+- **Every PR description says:** what it does, what it touches (tables,
+  functions), low-risk or risky, how it was tested (`bash supabase/run_tests.sh`
+  locally and CI). It is rebased on the latest `main`.
+
+### Reviewing a `bot/` PR
+
+1. Check the label is honest: a "low-risk" PR has only `create function public.bot_...`
+   (and its `revoke` / `grant` to `service_role`), no `alter table`, no
+   `create or replace` of an existing function, no trigger.
+2. Every new function: `security definer`, `set search_path = public`, scoped
+   to `p_workspace` (never returns another workspace's rows), executable by
+   `service_role` only.
+3. The test rolls back and ends with `PASS`, and covers another workspace's
+   data not being returned.
+4. `docs/BACKEND.md` and `docs/BOT_CONTRACT.md` are updated.
+
+### When you change something the bot uses
+
+**Tell Winston** (before merging if you can) when you change or remove a
+`bot_*` function, change its arguments, results or refusal messages, or
+change a table the bot relies on (`contacts`, `bookings`, `services`,
+`providers`, `chat_links`, `channels`, `notifications`, `staff_threads`,
+`consent_records`, `workspaces`). The bot keeps a map of which of its parts
+use each of these and re-checks them after your commits.
+
 ## Run it locally (no shared database needed)
 ```
 supabase start && supabase db reset     # Docker + Supabase CLI; applies migrations and supabase/seed.sql
