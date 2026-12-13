@@ -15,7 +15,7 @@ Shared CRM for Singapore SMEs that sell time (tuition first; salon and clinic te
 ## Rules
 - The bot calls the database only through the RPC functions in the contract, with the service role key from `.env`. That key bypasses all security, so it never goes in git, logs, a browser, or a chat message.
 - Always call `route_chat` first on each incoming message and use the workspace it returns; never mix workspaces.
-- Work on a branch (`bot/<topic>`), open a pull request, Rif reviews. `main` is live.
+- Work on a branch (`bot/<topic>`), open a pull request; who merges it: the rules below. `main` is live.
 - Never commit `.env` files, tokens, or customer data. All sample data is fake.
 
 ## Pull requests from the bot builder (`bot/<topic>` branches)
@@ -29,7 +29,7 @@ labels and issues, and merging PRs that pass the dashboard check: never
 - **What they may add:** new files only, `supabase/migrations/<timestamp>_bot_<topic>.sql`
   and `supabase/tests/bot_<topic>.sql`, plus updates to `docs/BACKEND.md`
   and `docs/BOT_CONTRACT.md`. They never edit existing migrations or tests,
-  never push to `main`, and never touch the online Supabase project.
+  never push to `main`, and never edit tables or data on the live database by hand.
 - **Merging (agreed 13 Dec):** the bot builder merges a PR himself when it
   passes the dashboard check:
   1. Add only: never rename, remove or reshape anything `web/` uses.
@@ -39,8 +39,9 @@ labels and issues, and merging PRs that pass the dashboard check: never
   4. The PR description has a "Dashboard impact" section with 1-3.
   5. If the dashboard could change in any way, it isn't merged: the bot
      builder asks Winston first.
-- **You apply merged PRs to the live database**; the bot builder doesn't
-  (unless you agree otherwise).
+- **Live database (agreed 13 Dec):** only migrations from merged PRs,
+  applied by Winston or you with a dry run first, then `db push`. Never
+  edit tables or data by hand.
 - PRs that write your data carry the `touches Rif's data` label: for your
   information, not a request for approval. Winston doesn't ping per PR.
 - A PR labelled `for Rif to merge` is yours to merge; the bot builder never
