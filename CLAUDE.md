@@ -23,28 +23,39 @@ Shared CRM for Singapore SMEs that sell time (tuition first; salon and clinic te
 The bot builder may propose backend changes the bot needs, by pull request
 only. There is no branch protection, so this is an agreement. The bot
 builder is an org owner but uses those rights only for `bot/` branches, PRs,
-labels and issues, and merging low-risk PRs under the 2-day rule: never
+labels and issues, and merging PRs that pass the dashboard check: never
 `main`, settings, members, secrets or Actions.
 
 - **What they may add:** new files only, `supabase/migrations/<timestamp>_bot_<topic>.sql`
   and `supabase/tests/bot_<topic>.sql`, plus updates to `docs/BACKEND.md`
   and `docs/BOT_CONTRACT.md`. They never edit existing migrations or tests,
   never push to `main`, and never touch the online Supabase project.
-- **Low-risk PR:** only adds new `bot_*` functions (no table changes,
-  replaces none of your functions). If the CI `database` job passes and you
-  haven't replied in **2 days**, the bot builder may merge it. The `web` job
-  can fail for reasons unrelated to the PR; the PR says so if it does.
-- **Risky PR:** changes a table, a trigger, or replaces any existing
-  function. **Always waits for your review.**
+- **Merging (agreed 13 Dec):** the bot builder merges a PR himself when it
+  passes the dashboard check:
+  1. Add only: never rename, remove or reshape anything `web/` uses.
+  2. Search `web/` for every table, column and function the PR touches;
+     list the hits.
+  3. CI passes: both the `database` and the `web` job.
+  4. The PR description has a "Dashboard impact" section with 1-3.
+  5. If the dashboard could change in any way, it isn't merged: the bot
+     builder asks Winston first.
+- **You apply merged PRs to the live database**; the bot builder doesn't
+  (unless you agree otherwise).
+- PRs that write your data carry the `touches Rif's data` label: for your
+  information, not a request for approval. Winston doesn't ping per PR.
+- A PR labelled `for Rif to merge` is yours to merge; the bot builder never
+  merges it.
 - **Every PR description says:** what it does, what it touches (tables,
-  functions), low-risk or risky, how it was tested (`bash supabase/run_tests.sh`
-  locally and CI). It is rebased on the latest `main`.
+  functions), its "Dashboard impact", how it was tested
+  (`bash supabase/run_tests.sh` locally and CI). It is rebased on the
+  latest `main`.
 
 ### Reviewing a `bot/` PR
 
-1. Check the label is honest: a "low-risk" PR has only `create function public.bot_...`
+1. Check "add only" is honest: only `create function public.bot_...`
    (and its `revoke` / `grant` to `service_role`), no `alter table`, no
-   `create or replace` of an existing function, no trigger.
+   `create or replace` of an existing function, no trigger; and the
+   "Dashboard impact" search covers everything it touches.
 2. Every new function: `security definer`, `set search_path = public`, scoped
    to `p_workspace` (never returns another workspace's rows), executable by
    `service_role` only.
