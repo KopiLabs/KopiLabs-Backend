@@ -39,6 +39,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261207110000 | connect_centre_bot | yes | yes |
 | 20261207120000 | audit_limits_reserved | yes | yes |
 | 20261210160000 | bot_list_students | yes | yes |
+| 20261211100000 | bot_find_contact | yes | yes |
 
 ## Tables
 
@@ -97,6 +98,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | unlock_role(channel, chat_id, code) | tutor/admin code → links the chat as tutor/admin; never downgrades; 5 wrong tries lock the chat for 15 min | service role only | yes | n/a (bot) |
 | **Parent bot functions** (all service role only; every one takes the workspace id from `route_chat` and re-checks that contact/service/provider/booking belong to it) | | | | |
 | bot_get_or_create_contact(workspace, channel, chat_id, name?, phone?) | parent contact for a chat; same chat = same contact; fills placeholder name/empty phone only; separate per business | service role | yes | n/a (bot) |
+| bot_find_contact(workspace, channel, chat_id) | the parent contact for a chat (id, name, consent_at, consent_version, has_phone yes/no, never the number), or no row; read only, creates nothing; separate per business | service role | yes | n/a (bot) |
 | bot_record_consent(workspace, contact) | records PDPA consent once (keeps first timestamp) | service role | yes | n/a (bot) |
 | bot_list_services(workspace) / bot_list_providers(workspace, service) | active services; providers offering one | service role | yes | n/a (bot) |
 | bot_available_times(workspace, service, from, to, provider?) | free times with provider names, from `bookable_times` | service role | yes | n/a (bot) |
@@ -158,6 +160,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | bot_reminders_summaries.sql | 24h then 2h, no instant reminder for late bookings, smallest hour only, no-chat parent skipped, past/cancelled/far ignored, daily schedule timing/once per day/per audience, signed-in users blocked |
 | bot_list_students.sql | a parent's children by name with levels, level_set_at (not moved by other changes, bad custom value ignored), another parent's not listed, another business's not listed (either way), empty for no children / unknown id / a student id, browser roles blocked |
 | bot_parent_functions.sql | contacts reuse/isolation, consent, services/times scoping, booking + student contact, double-book, foreign contact/service/provider refused, my bookings, cancel/reschedule ownership + cut-off, leads, notify targets, signed-in users blocked |
+| bot_find_contact.sql | unknown chat gives no row and creates none, placeholder, latest consent version, has_phone true/false (blank = none, no phone column returned), another business / channel / a student gives nothing, browser roles blocked |
 | main_bot_routing.sql | slugs + constraints, deep link / remembered / ask routing, listed vs unlisted search, switching, role never downgraded, unlock + lockout, business-bot ignores start param, no plan self-upgrade, codes hidden, rotation |
 | channels.sql | owner-only connect, reconnect in place, secrets hidden from browser roles, no hijack across workspaces, service-role resolve/token, disabled channel inert, remove deletes the Vault secret |
 | bookings_no_overlap.sql | exclusion constraint: partial/exact overlap refused, back-to-back and other providers fine, cancelled/late-cancelled/group seats do not block |
