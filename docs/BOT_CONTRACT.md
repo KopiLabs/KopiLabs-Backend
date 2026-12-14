@@ -148,6 +148,7 @@ Replying to a parent: when the admin answers a `message_from_parent`, call `bot_
 | `bot_close_thread(p_workspace, p_contact, p_staff_chat?)` | boolean | Omit `p_staff_chat` when the parent ends it ("I don't need help"). With it, the chat must be an admin of **that** business (`Not allowed`). `true` = this call closed it. |
 | `bot_get_thread(p_workspace, p_contact)` | `[{status, reason, handed_off_at, assigned_to, closed_at, closed_by, bot_data}]` or empty | `status` `bot`/`staff`. `closed_by` is `parent` or `staff:<chat id>`. Use it after a restart. |
 | `bot_set_thread_data(p_workspace, p_contact, p_data)` | boolean | Your own JSON object (max 4000 bytes), saved whole. **Ids and times only: no message text, names or phones.** `false` = no thread yet. |
+| `bot_log_thread_event(p_workspace, p_contact, p_event, p_reason?, p_staff_chat?)` | uuid | One row of history in `thread_events` per event (`staff_threads` keeps only the latest). `p_event`: `handed_off`, `no_staff` (no admin chat, so not handed off), `send_failed` / `stuck` (closed again: nobody was alerted), `resumed` (with `p_staff_chat`), `parent_ended`. `p_reason`: your code for why (max 50 characters). Errors: `Unknown contact`, `Unknown event`, `Reason too long`, `Staff chat only for resumed`. Codes and ids only. |
 
 **Replying:** `bot_reply_to_contact` now requires `p_admin_chat` to be an admin chat of that business, else `Not allowed`. Staff actions on an alert are checked against the alert's own business, not the chat's current one.
 
