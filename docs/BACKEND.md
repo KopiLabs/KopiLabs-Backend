@@ -41,6 +41,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261210160000 | bot_list_students | yes | yes |
 | 20261211100000 | bot_find_contact | yes | yes |
 | 20261213120000 | bot_set_student_level | yes | yes |
+| 20261215100000 | bot_thread_events | yes | yes |
 
 ## Tables
 
@@ -64,6 +65,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | tutor_profiles | independent tutor's public profile: headline, bio, subjects, levels (Primary to Adult learner), areas, online/in-person, indicative hourly rate, experience, `teaches_minors`, `id_check_status` (none/pending/verified/rejected). Solo workspaces only | members read; writes only via `save_tutor_profile` / `request_id_check`; ID result set by platform owner only | todo |
 | consent_records | which privacy notice a contact agreed to (version, channel, text hash, time) | service role only | n/a |
 | staff_threads | "talk to staff" state per parent (bot/staff, who closed it) plus the bot's own ids/times | service role only | later (Inbox) |
+| thread_events | "talk to staff" history: one row per event (handed off, not handed off: no staff / alerts failed / stuck, resumed by which admin chat, ended by the parent), reason code and time; ids and codes only; goes with the parent (cascade) | service role only | later (Inbox) |
 | audit_log | who changed which record and which fields (never the values); written only by triggers; no retention limit yet | owner/admin read their business; nobody writes | todo |
 | rate_hits | website rate limit counters (scrambled keys, kept 1 day) | service role only | n/a |
 | leads | pipeline | owner/admin only | later |
@@ -133,6 +135,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | tutor_can_list(workspace) + trigger on `workspaces.listed` | listing rule: complete profile (headline, subject, level, rate, online or in person) AND (does not teach minors OR ID verified). Enforced even if the owner edits `listed` directly | internal | yes | n/a |
 | web_get_tutor(slug) | public profile of one tutor (no phone/email/ids; `id_verified` badge; `listed` flag so unlisted pages can be `noindex`) | service role | yes | todo |
 | web_list_tutors(subject?, level?, limit?) | directory of LISTED tutors, filter by subject text and exact level, max 50 | service role | yes | todo |
+| bot_log_thread_event(workspace, contact, event, reason?, staff_chat?) | one row in thread_events; parents of that business only; unknown events, long reasons and a staff chat on anything but resumed refused | service role | yes | n/a (bot) |
 | bot_get_consent / bot_open_thread / bot_close_thread / bot_get_thread / bot_set_thread_data | consent record read; talk-to-staff state (staff actions checked per business) | service role | yes | n/a (bot) |
 | web_allow(key, max, window_seconds) | shared rate limit for the public website | service role | yes | yes |
 | phone_key(text) | normalises Singapore phone numbers (+65 optional) for matching; `contacts.phone_key` is kept up to date by a trigger | internal | yes | n/a |
@@ -163,6 +166,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | bot_list_students.sql | a parent's children by name with levels, level_set_at (not moved by other changes, bad custom value ignored), another parent's not listed, another business's not listed (either way), empty for no children / unknown id / a student id, browser roles blocked |
 | bot_parent_functions.sql | contacts reuse/isolation, consent, services/times scoping, booking + student contact, double-book, foreign contact/service/provider refused, my bookings, cancel/reschedule ownership + cut-off, leads, notify targets, signed-in users blocked |
 | bot_find_contact.sql | unknown chat gives no row and creates none, placeholder, latest consent version, has_phone true/false (blank = none, no phone column returned), another business / channel / a student gives nothing, browser roles blocked |
+| bot_thread_events.sql | every event its own row with its reason / staff chat, empty reason = null, student / another business's parent / unknown id / made-up event / long reason / staff chat on a non-resume refused with nothing written, another business's rows separate, deleting the parent removes its events, browser roles (even the owner) can't call it or read / write the table |
 | bot_set_student_level.sql | own child saved (trimmed, time written, other custom kept), confirm again, another parent / business / unknown id = not_found and unchanged, empty or long level and no consent refused, audited, browser roles blocked |
 | main_bot_routing.sql | slugs + constraints, deep link / remembered / ask routing, listed vs unlisted search, switching, role never downgraded, unlock + lockout, business-bot ignores start param, no plan self-upgrade, codes hidden, rotation |
 | channels.sql | owner-only connect, reconnect in place, secrets hidden from browser roles, no hijack across workspaces, service-role resolve/token, disabled channel inert, remove deletes the Vault secret |
