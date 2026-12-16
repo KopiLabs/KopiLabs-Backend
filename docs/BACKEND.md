@@ -42,6 +42,9 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261211100000 | bot_find_contact | yes | yes |
 | 20261213120000 | bot_set_student_level | yes | yes |
 | 20261215100000 | bot_thread_events | yes | yes |
+| 20261216100000 | staff_read_waiting_threads (owners and admins can READ their own business's talk-to-staff threads, for the dashboard; read only) | yes | yes |
+| 20261216110000 | more_business_types (templates design and general, labels group/guardian; create_workspace accepts them) | yes | yes |
+| 20261216120000 | staff_book (staff add a booking from the dashboard: finds or creates the client by phone, books via book_service as source crm; book_service now also lets a provider book their OWN calendar) | yes | yes |
 
 ## Tables
 
@@ -143,6 +146,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | cancel_booking(booking, reopen) | legacy: cancels slot-based booking, reopens the slot | authenticated, service | no | — |
 | cancel_service_booking(booking, enforce_cutoff) | cancels; customers (service role) blocked inside the cut-off (default 24h); staff and the booking's own provider never blocked. Returns cancelled/too_late/not_found/legacy | owner/admin, own provider, service role | yes | todo |
 | reschedule_booking(booking, new_start, enforce_cutoff) | moves to a free time, same rules; clears reminders. Returns rescheduled/too_late/unavailable/not_found/legacy | same | yes | todo |
+| staff_book(workspace, service, provider, start, name, phone?, email?, student_name?) | staff / own provider adds a booking: client matched by phone among the business's contacts (including people already on the bot, who then get the confirmation) or created; blank student = the booker; returns booking_id + client_on_bot; no consent is recorded; no rows if the time is gone or the service is another business's | authenticated, service | no | yes (dashboard) |
 
 ## Tests (in `supabase/tests/`, paste into SQL runner; each rolls back and prints PASS)
 
@@ -167,6 +171,9 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | bot_parent_functions.sql | contacts reuse/isolation, consent, services/times scoping, booking + student contact, double-book, foreign contact/service/provider refused, my bookings, cancel/reschedule ownership + cut-off, leads, notify targets, signed-in users blocked |
 | bot_find_contact.sql | unknown chat gives no row and creates none, placeholder, latest consent version, has_phone true/false (blank = none, no phone column returned), another business / channel / a student gives nothing, browser roles blocked |
 | bot_thread_events.sql | every event its own row with its reason / staff chat, empty reason = null, student / another business's parent / unknown id / made-up event / long reason / staff chat on a non-resume refused with nothing written, another business's rows separate, deleting the parent removes its events, browser roles (even the owner) can't call it or read / write the table |
+| staff_threads_read.sql | an owner reads only their own business's threads, can't change, delete or add any, a tutor sees none, another business's owner sees only theirs, signed-out visitors refused |
+| workspace_types.sql | design and general start with their own words and no sample services or subjects, tuition keeps its words and starter services, an unknown type is refused |
+| staff_book.sql | new client created, same phone in another format reuses the same person, a client already on the bot is reused and told, double booking / outside hours / another business's service give no rows, blank name / bad phone / bad email refused, no-phone client reused by name, provider may book only their own calendar (book_service too), another business's owner and signed-out visitors refused |
 | bot_set_student_level.sql | own child saved (trimmed, time written, other custom kept), confirm again, another parent / business / unknown id = not_found and unchanged, empty or long level and no consent refused, audited, browser roles blocked |
 | main_bot_routing.sql | slugs + constraints, deep link / remembered / ask routing, listed vs unlisted search, switching, role never downgraded, unlock + lockout, business-bot ignores start param, no plan self-upgrade, codes hidden, rotation |
 | channels.sql | owner-only connect, reconnect in place, secrets hidden from browser roles, no hijack across workspaces, service-role resolve/token, disabled channel inert, remove deletes the Vault secret |
