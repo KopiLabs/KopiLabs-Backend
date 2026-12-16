@@ -4,6 +4,8 @@ import { Logo } from "../Logo";
 const MESSAGES: Record<string, string> = {
   email: "That email doesn't look right.",
   short: "Pick a password with at least 8 characters.",
+  slow: "We can't send more emails right now. Please try again in about an hour.",
+  weak: "That password is too easy to guess. Try a longer one.",
   failed: "We couldn't create that account. Try a different email, or log in if you already have one.",
 };
 
