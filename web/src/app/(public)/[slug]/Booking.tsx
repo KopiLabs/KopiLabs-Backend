@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 type Provider = { id: string; name: string };
 type Service = { id: string; name: string; duration_min: number; price_cents: number; providers: Provider[] };
 type Info = {
-  business: { name: string; address: string; hours: string; levels: string[] | null; cancel_cutoff_hours: number };
+  business: { labels: Record<string, string> | null; name: string; address: string; hours: string; levels: string[] | null; cancel_cutoff_hours: number };
   services: Service[];
   tutor: { headline: string; bio: string; subjects: string[]; levels: string[]; id_verified: boolean } | null;
 };
@@ -44,7 +44,7 @@ export default function Booking({ slug }: { slug: string }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         service_id: service.id, start_at: slot.start_at, provider_id: slot.provider_id ?? (provider || null),
-        name: form.name, phone: form.phone, email: form.email, student_name: forSelf ? "" : form.student, consent: form.consent,
+        name: form.name, phone: form.phone, email: form.email, student_name: forSelf || !(typeof info === "object" && info?.business.labels?.guardian) ? "" : form.student, consent: form.consent,
       }),
     });
     const data = await res.json();
@@ -64,20 +64,22 @@ export default function Booking({ slug }: { slug: string }) {
       </main>
     );
 
+  const L = info.business.labels ?? {};
+  const who = (L.provider || "team member").toLowerCase(), thing = (L.booking || "appointment").toLowerCase(), guardian = L.guardian || "";
   return (
     <main>
       <h1>{info.business.name}</h1>
       <p>{info.business.address} {info.business.hours}</p>
       {info.tutor && <p>{info.tutor.headline}. {info.tutor.subjects.join(", ")}. {info.tutor.id_verified ? "[ID verified]" : ""}</p>}
 
-      <h2>1. Lesson</h2>
+      <h2>1. What would you like to book?</h2>
       {info.services.map((s) => (
         <div key={s.id}><button onClick={() => { setService(s); setProvider(""); }}>{s.name} ({s.duration_min} min{s.price_cents ? `, $${s.price_cents / 100}` : ""})</button></div>
       ))}
 
       {service && (
         <>
-          <h2>2. Tutor</h2>
+          <h2>2. Which {who}?</h2>
           <select value={provider} onChange={(e) => setProvider(e.target.value)}>
             <option value="">Anyone</option>
             {service.providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -95,9 +97,9 @@ export default function Booking({ slug }: { slug: string }) {
       {slot && (
         <>
           <h2>4. Your details</h2>
-          <label><input type="checkbox" checked={forSelf} onChange={(e) => setForSelf(e.target.checked)} /> This lesson is for me</label>
-          <p><input placeholder={forSelf ? "Your name" : "Parent name"} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></p>
-          {!forSelf && <p><input placeholder="Student name" value={form.student} onChange={(e) => setForm({ ...form, student: e.target.value })} /></p>}
+          {guardian && <label><input type="checkbox" checked={forSelf} onChange={(e) => setForSelf(e.target.checked)} /> This {thing} is for me</label>}
+          <p><input placeholder={forSelf || !guardian ? "Your name" : guardian ? `${guardian} name` : "Your name"} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></p>
+          {guardian && !forSelf && <p><input placeholder="Name of the person attending" value={form.student} onChange={(e) => setForm({ ...form, student: e.target.value })} /></p>}
           <p><input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></p>
           <p><input placeholder="Email (optional)" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></p>
           <label><input type="checkbox" checked={form.consent} onChange={(e) => setForm({ ...form, consent: e.target.checked })} /> I agree to the privacy notice [link to notice]</label>

@@ -216,7 +216,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                   </details>
                   <details>
                     <summary className="danger">Cancel this {v.session.toLowerCase()}</summary>
-                    <p className="note">This tells the {v.client.toLowerCase()} and your team. It can&apos;t be undone from here.</p>
+                    <p className="note">This tells your team, and the {v.client.toLowerCase()} if they&apos;re on the bot. It can&apos;t be undone from here.</p>
                     <form action={cancelBooking}>{hidden}<button className="btn sm danger" type="submit">Yes, cancel it</button></form>
                   </details>
                 </>
