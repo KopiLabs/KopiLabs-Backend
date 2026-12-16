@@ -156,10 +156,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   const sel = q.b ? lessons.find((l) => l.bookings.some((b) => b.id === q.b)) : undefined;
   const FLASH: Record<string, [string, boolean]> = {
-    cancelled: [`Cancelled. The ${v.client.toLowerCase()} and your team will be told.`, true],
-    rescheduled: [`Moved. The ${v.client.toLowerCase()} and your team will be told.`, true],
+    cancelled: [`Cancelled. Your team will be told.`, true],
+    rescheduled: [`Moved. Your team will be told.`, true],
     marked: ["Saved.", true],
-    created: [`Booked. The ${v.client.toLowerCase()} and your team will be told.`, true],
+    created: [`Booked. Your team will be told.`, true],
     created_off: [`Booked. This ${v.client.toLowerCase()} isn't on the bot, so they won't get a message. Your team will be told.`, true],
     name: ["Type a name for the booking.", false],
     phone: ["That phone number doesn't look right.", false],
@@ -212,7 +212,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                       </select>
                       <button className="btn sm primary" type="submit" disabled={!slots.length}>Move</button>
                     </form>
-                    <p className="note">The {v.client.toLowerCase()} and your team will be told about the new time.</p>
+                    <p className="note">Your team will be told about the new time.</p>
                   </details>
                   <details>
                     <summary className="danger">Cancel this {v.session.toLowerCase()}</summary>
