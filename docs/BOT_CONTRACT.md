@@ -141,6 +141,8 @@ Replying to a parent: when the admin answers a `message_from_parent`, call `bot_
 
 `bot_notify_targets(p_workspace)` → `[{channel_id, channel_type, chat_id, role}]` lists the admin chats if you need them directly.
 
+`bot_booking_source(p_workspace, p_booking)` → `bot`, `web` or `crm` (where the booking was made), or null if it isn't that business's booking. The booking payload has no source: use this to say in a `booking_created` alert whether a parent booked through the bot or the booking page. Read only.
+
 ### Talk to staff: who the parent is talking to
 | Function | Returns | Notes |
 |---|---|---|
