@@ -14,7 +14,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
       <form className="auth-card" action={signup}>
         <Logo />
         <h1>Create your account</h1>
-        <p className="sub">Next you'll set up your centre or your own tutoring.</p>
+        <p className="sub">Next you'll set up your business or your own practice.</p>
         {e && MESSAGES[e] && <div className="alert" role="alert">{MESSAGES[e]}</div>}
         <div className="field">
           <label htmlFor="email">Email</label>

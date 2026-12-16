@@ -28,15 +28,16 @@ button, input, select { font: inherit; }
 .auth-card { width: 100%; max-width: 400px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 28px; }
 .auth-card h1 { margin: 14px 0 4px; font-size: 22px; }
 .auth-card p.sub { margin: 0 0 20px; color: var(--ink2); }
-.logo { display: flex; align-items: center; gap: 10px; font-weight: 700; }
-.logo-tile { width: 32px; height: 32px; border-radius: 8px; background: var(--espresso); color: #f4e6cc; display: grid; place-items: center; font-size: 15px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-weight: 600; font-size: 21px; letter-spacing: -.05em; }
+.brand-mark { width: 30px; height: 30px; flex: none; }
+.brand span { display: flex; flex-direction: column; line-height: 1.1; }
 .auth-foot { margin-top: 18px; text-align: center; color: var(--ink2); }
 
 /* Dashboard shell: 232px sidebar, 52px top bar, full-width content */
 .shell { display: grid; grid-template-columns: 232px 1fr; min-height: 100dvh; }
 .side { background: var(--panel); border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100dvh; }
-.side .brand { padding: 4px 8px 14px; }
-.side .brand small { display: block; font-weight: 400; color: var(--ink3); font-size: 12px; }
+.side .brand { padding: 4px 8px 14px; font-size: 19px; }
+.side .brand small { font-weight: 400; color: var(--ink3); font-size: 12px; letter-spacing: 0; margin-top: 2px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 10px; border-radius: 8px; text-decoration: none; color: var(--ink2); }
 .nav.on { background: #f3efea; color: var(--ink); font-weight: 600; }
 .nav.off { color: var(--ink3); cursor: default; }
@@ -187,6 +188,34 @@ a.ag:hover { background: #fbfaf8; }
 .fl { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--ink2); }
 .fl .note { font-weight: 400; color: var(--ink3); }
 .drawer .note { color: var(--ink3); font-size: 12px; }
+
+/* Settings */
+.row.set { grid-template-columns: 1fr auto; align-items: center; }
+.row.set p { margin: 2px 0 0; color: var(--ink2); font-size: 13px; }
+.hid { color: var(--ink3); text-decoration: line-through; }
+.addrow { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; padding: 14px 18px; border-top: 1px solid var(--line); background: #fbfaf8; }
+.addrow .fl { min-width: 120px; }
+.addrow .fl:first-child { flex: 1; min-width: 200px; }
+.chk { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink2); height: 34px; }
+.pad { padding: 0 18px 12px; margin: 8px 0 0; }
+.matrix { display: grid; grid-template-columns: minmax(140px, 1.4fr) repeat(var(--n), minmax(70px, 1fr)); gap: 0; padding: 4px 18px 8px; align-items: center; }
+.matrix > b { font-size: 12px; color: var(--ink3); text-align: center; padding: 8px 4px; }
+.matrix .mrow { display: contents; }
+.matrix .mrow > * { padding: 10px 4px; border-top: 1px solid var(--line); }
+.matrix .cell { display: grid; place-items: center; }
+.hours { padding: 6px 18px; display: grid; }
+.hrow { display: grid; grid-template-columns: 110px 130px 24px 130px; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.hrow:first-child { border-top: 0; }
+@media (max-width: 760px) { .addrow .fl, .addrow .fl:first-child { flex: 1 1 100%; } .nav .soon { margin-left: 6px; } .hrow { grid-template-columns: 76px minmax(0, 1fr) 12px minmax(0, 1fr); gap: 6px; } .hrow .input { min-width: 0; padding: 0 6px; font-size: 13px; } .hours { padding: 6px 12px; } .matrix { overflow-x: auto; } }
+
+/* Contacts */
+.ctool { display: flex; gap: 8px; align-items: center; }
+.ctool .input { max-width: 380px; }
+.rows .row.crow { grid-template-columns: 32px 1fr auto auto; align-items: center; text-decoration: none; color: inherit; }
+.rows .row.crow:hover { background: #fbfaf8; }
+.rows .row.crow .meta { text-align: right; line-height: 1.4; }
+.mini { margin: 4px 0 0; font-size: 13px; color: var(--ink3); font-weight: 600; }
+@media (max-width: 760px) { .rows .row.crow { grid-template-columns: 32px 1fr; } }
 @media (prefers-reduced-motion: reduce) { .drawer { animation: none; } }
 /* the calendar makes room for the card, so both can be used at once */
 @media (min-width: 1100px) { .content.with-drawer { padding-right: 432px; } }

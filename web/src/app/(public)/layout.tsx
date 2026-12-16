@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export const metadata = { title: "Kopi Labs", description: "Parents book lessons themselves. You focus on teaching." };
+export const metadata = { title: "Kopi Labs", description: "Clients book themselves. You focus on the work." };
 
 // DUMMY: no styling on purpose. Replace the pages with your own UI; keep the /api routes.
 export default function RootLayout({ children }: { children: ReactNode }) {

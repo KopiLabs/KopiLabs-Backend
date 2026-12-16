@@ -156,3 +156,22 @@ export async function servicesOf(w: Workspace): Promise<Service[]> {
   const { data } = await supabase.from("services").select("id,name,duration_min").eq("workspace_id", w.id).eq("active", true).order("name");
   return (data ?? []) as Service[];
 }
+
+export type Contact = {
+  id: string; kind: "parent" | "student"; name: string; phone: string | null; email: string | null; parent_id: string | null;
+  level: string | null; status: "active" | "paused" | "left"; chat_id: string | null; created_at: string;
+};
+export type ContactBooking = {
+  id: string; parent_contact_id: string | null; student_contact_id: string | null; student_name: string; start_at: string;
+  status: "confirmed" | "cancelled" | "attended" | "no_show" | "late_cancelled"; service: { name: string } | null; provider: { name: string } | null;
+};
+// Everyone this person may see (owners/admins: all; a provider: only the clients on their own bookings; row level security decides).
+export async function contactsAndBookings(w: Workspace) {
+  const supabase = await supabaseServer();
+  const [c, b] = await Promise.all([
+    supabase.from("contacts").select("id,kind,name,phone,email,parent_id,level,status,chat_id,created_at").eq("workspace_id", w.id).order("name").limit(1000),
+    supabase.from("bookings").select("id,parent_contact_id,student_contact_id,student_name,start_at,status,service:services(name),provider:providers(name)")
+      .eq("workspace_id", w.id).order("start_at", { ascending: false }).limit(3000),
+  ]);
+  return { contacts: (c.data ?? []) as Contact[], bookings: (b.data ?? []) as unknown as ContactBooking[] };
+}
