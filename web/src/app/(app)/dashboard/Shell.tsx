@@ -21,7 +21,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
     <div className="shell">
       <aside className="side">
         <div className="brand">
-          <Logo title={hub.workspace.name} sub={solo ? "Solo · Kopi Hub" : "Kopi Hub"} />
+          <Logo sub={hub.workspace.name} />
         </div>
         <a className={`nav${active === "today" ? " on" : ""}`} href="/dashboard" aria-current={active === "today" ? "page" : undefined}>
           Today {waiting > 0 && !tutor && <span className="badge">{waiting}</span>}

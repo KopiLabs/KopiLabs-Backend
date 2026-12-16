@@ -10,7 +10,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <form className="auth-card" action={login}>
         <Logo />
         <h1>Log in</h1>
-        <p className="sub">Welcome back to Kopi Hub.</p>
+        <p className="sub">Welcome back to Kopi Labs.</p>
         {e === "confirm" && <div className="info">Check your email to confirm your account, then log in.</div>}
         {e && MESSAGES[e] && <div className="alert" role="alert">{MESSAGES[e]}</div>}
         <div className="field">
