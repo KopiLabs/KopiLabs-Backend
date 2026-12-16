@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Copied from KopiLabs/kopilabs-website (commit d926258) into web/public so landing and dashboard are one site (served at / by next.config.ts).
-     Log in links are still #login here: they point to /login once the dashboard (PR #54) is merged. See docs/LANDING.md for how to sync it. -->
+     Log in links point to /login. See docs/LANDING.md for how to sync it. -->
 <!--
   Kopi Labs landing page (kopilabs.sg marketing site).
   Plain HTML/CSS/JS, no build step: open this file or serve the public/ folder.
@@ -63,7 +63,7 @@
     </nav>
     <div class="nav-cta">
       <!-- TODO(team): point "Log in" at the Kopi Hub dashboard login once its URL is final. -->
-      <a class="nav-login" href="#login">Log in</a>
+      <a class="nav-login" href="/login">Log in</a>
       <a class="btn btn-dark btn-sm" href="#try"><svg class="ic" aria-hidden="true"><use href="#i-tg"/></svg>Try the demo bot</a>
     </div>
     <button class="nav-toggle" aria-expanded="false" aria-controls="mnav" aria-label="Open menu"><span></span><span></span></button>
@@ -73,7 +73,7 @@
     <a href="#menu">What's available</a>
     <a href="#pricing">Pricing</a>
     <a href="#faq">FAQ</a>
-    <a href="#login">Log in</a>
+    <a href="/login">Log in</a>
   </div>
 </header>
 
