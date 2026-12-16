@@ -1,4 +1,4 @@
-/* Kopi Hub product look (from the design handoff): calm and neutral, Geist 14px, teal and red accents only. */
+/* Kopi Labs product look (from the design handoff): calm and neutral, Geist 14px, teal and red accents only. */
 :root {
   --bg: #fbfaf8; --panel: #fff; --line: #ece7e1;
   --ink: #1c1714; --ink2: #5a524b; --ink3: #8c847c;
@@ -28,15 +28,16 @@ button, input, select { font: inherit; }
 .auth-card { width: 100%; max-width: 400px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 28px; }
 .auth-card h1 { margin: 14px 0 4px; font-size: 22px; }
 .auth-card p.sub { margin: 0 0 20px; color: var(--ink2); }
-.logo { display: flex; align-items: center; gap: 10px; font-weight: 700; }
-.logo-tile { width: 32px; height: 32px; border-radius: 8px; background: var(--espresso); color: #f4e6cc; display: grid; place-items: center; font-size: 15px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-weight: 600; font-size: 21px; letter-spacing: -.05em; }
+.brand-mark { width: 30px; height: 30px; flex: none; }
+.brand span { display: flex; flex-direction: column; line-height: 1.1; }
 .auth-foot { margin-top: 18px; text-align: center; color: var(--ink2); }
 
 /* Dashboard shell: 232px sidebar, 52px top bar, full-width content */
 .shell { display: grid; grid-template-columns: 232px 1fr; min-height: 100dvh; }
 .side { background: var(--panel); border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100dvh; }
-.side .brand { padding: 4px 8px 14px; }
-.side .brand small { display: block; font-weight: 400; color: var(--ink3); font-size: 12px; }
+.side .brand { padding: 4px 8px 14px; font-size: 19px; }
+.side .brand small { font-weight: 400; color: var(--ink3); font-size: 12px; letter-spacing: 0; margin-top: 2px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 10px; border-radius: 8px; text-decoration: none; color: var(--ink2); }
 .nav.on { background: #f3efea; color: var(--ink); font-weight: 600; }
 .nav.off { color: var(--ink3); cursor: default; }

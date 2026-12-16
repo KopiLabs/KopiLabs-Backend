@@ -97,7 +97,7 @@ button{font:inherit;color:inherit}
 .hero-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:36px}
 #demo{margin-top:clamp(56px,7vw,88px)}
 
-/* stage: the hero demo box (Telegram phone on the left, Kopi Hub on the right) */
+/* stage: the hero demo box (Telegram phone on the left, Kopi Labs on the right) */
 .stage{background:var(--milk);border-radius:var(--r-xl);padding:clamp(18px,3vw,40px)}
 .stage-top{display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap}
 .stage-label{font-size:14.5px;color:var(--soft)}
