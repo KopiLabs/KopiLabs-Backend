@@ -4,7 +4,7 @@ import "./app.css";
 
 const geist = Geist({ subsets: ["latin"], display: "swap" });
 
-export const metadata = { title: "Kopi Hub", robots: { index: false } };
+export const metadata = { title: "Kopi Labs", robots: { index: false } };
 
 // Staff-only pages (login, sign-up, dashboard). The public booking pages have their own layout in (public).
 export default function AppLayout({ children }: { children: ReactNode }) {

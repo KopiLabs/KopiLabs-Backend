@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Copied from KopiLabs/kopilabs-website (commit d926258) into web/public so landing and dashboard are one site (served at / by next.config.ts).
-     Only change: the two "Log in" links go to /login instead of #login. See docs/LANDING.md for how to sync it. -->
+     Log in links point to /login. See docs/LANDING.md for how to sync it. -->
 <!--
   Kopi Labs landing page (kopilabs.sg marketing site).
   Plain HTML/CSS/JS, no build step: open this file or serve the public/ folder.
@@ -20,7 +20,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kopi Labs · Bookings that sort themselves out</title>
-<meta name="claude:search" content="Landing page for Kopi Labs, a Telegram booking bot and Kopi Hub dashboard for Singapore businesses that sell time. Visitors watch a sample chat book a slot into the dashboard, try a double-booking demo, estimate hours saved with sliders, and see plans and FAQs. Clean white page with condensed-milk panels, espresso and teal, and a kopi-cup chat-bubble logo. A SaaS marketing site.">
+<meta name="claude:search" content="Landing page for Kopi Labs, a Telegram booking bot and Kopi Labs dashboard for Singapore businesses that sell time. Visitors watch a sample chat book a slot into the dashboard, try a double-booking demo, estimate hours saved with sliders, and see plans and FAQs. Clean white page with condensed-milk panels, espresso and teal, and a kopi-cup chat-bubble logo. A SaaS marketing site.">
 <meta name="color-scheme" content="light">
 <meta name="description" content="Kopi Labs sets up a Telegram booking bot and a simple customer system for Singapore businesses that sell time.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -62,7 +62,7 @@
       <a href="#faq">FAQ</a>
     </nav>
     <div class="nav-cta">
-      <!-- TODO(team): point "Log in" at the Kopi Hub dashboard login once its URL is final. -->
+      <!-- TODO(team): point "Log in" at the Kopi Labs dashboard login once its URL is final. -->
       <a class="nav-login" href="/login">Log in</a>
       <a class="btn btn-dark btn-sm" href="#try"><svg class="ic" aria-hidden="true"><use href="#i-tg"/></svg>Try the demo bot</a>
     </div>
@@ -79,7 +79,7 @@
 
 <main id="main">
 
-<!-- HERO: headline, the two main buttons, then a live demo of the bot and Kopi Hub.
+<!-- HERO: headline, the two main buttons, then a live demo of the bot and Kopi Labs.
      The demo is sample data only (see DATA in app.js). Every "Try the demo bot" button
      currently jumps to #try. TODO(team): link them to the real demo bot (t.me/...) once it exists. -->
 <section class="hero" id="top">
@@ -116,7 +116,7 @@
         </div>
 
         <!-- hub -->
-        <div class="hub" aria-label="Kopi Hub dashboard, sample data" role="region">
+        <div class="hub" aria-label="Kopi Labs dashboard, sample data" role="region">
           <div class="hub-bar">
             <span class="hub-brand"><svg aria-hidden="true"><use href="#mark"/></svg>kopi hub</span>
             <span class="hub-day" id="hub-day">Saturday</span>
@@ -129,7 +129,7 @@
       <ol class="steps" id="steps">
         <li><span class="bar"><i></i></span><b>Customer asks</b><span>On Telegram, any time. Nothing to download.</span></li>
         <li><span class="bar"><i></i></span><b>Bot offers free slots</b><span>Read live from your timetable.</span></li>
-        <li><span class="bar"><i></i></span><b>Booked and locked</b><span>It lands in Kopi Hub for you and your staff.</span></li>
+        <li><span class="bar"><i></i></span><b>Booked and locked</b><span>It lands in Kopi Labs for you and your staff.</span></li>
         <li><span class="bar"><i></i></span><b>Reminder goes out</b><span>On its own, the day before.</span></li>
       </ol>
     </div>
@@ -223,7 +223,7 @@
           <div><dt>Telegram booking bot</dt><dd>Book, move and cancel with buttons. No typing needed.</dd></div>
           <div><dt>FAQ answers</dt><dd>Your own questions and answers, sent instantly.</dd></div>
           <div><dt>Reminders and daily summary</dt><dd>Customers reminded before their slot. You see tomorrow at a glance.</dd></div>
-          <div><dt>Kopi Hub dashboard</dt><dd>Customers, bookings and timetable in one place.</dd></div>
+          <div><dt>Kopi Labs dashboard</dt><dd>Customers, bookings and timetable in one place.</dd></div>
         </dl>
       </div>
       <div class="brewing">
@@ -285,7 +285,7 @@
     </div>
     <div class="faq">
       <details><summary>Do my customers need to download anything?</summary><p>Only Telegram, which many already have. They open your bot link and tap buttons. WhatsApp is coming soon.</p></details>
-      <details><summary>Can I still reply to customers myself?</summary><p>Yes. The bot handles routine bookings and questions. You can step in any time, and you see every booking in Kopi Hub.</p></details>
+      <details><summary>Can I still reply to customers myself?</summary><p>Yes. The bot handles routine bookings and questions. You can step in any time, and you see every booking in Kopi Labs.</p></details>
       <details><summary>How do my tutors or staff use it?</summary><p>Each one links to the bot once with a personal invite. After that they get their own bookings, changes and reminders in the same chat.</p></details>
       <details><summary>What does the setup fee cover?</summary><p>Loading your services, time slots, staff and FAQs, and testing the whole flow with you before it goes live. It ranges from S$300 to S$800 depending on how much there is to set up.</p></details>
       <details><summary>Where is my data stored?</summary><p>With a managed database provider in the Asia-Pacific region. Moving it to a Singapore data centre is on our list, and we'll say so here once it's done.</p></details>

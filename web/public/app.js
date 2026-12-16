@@ -9,7 +9,7 @@
 
   /* ---------- sample data per industry (all names made up) ----------
      One entry per tab in the hero demo (Tuition, Salon, Clinic, Home services).
-     Each has the chat lines, the slot buttons, and the timetable rows shown in Kopi Hub.
+     Each has the chat lines, the slot buttons, and the timetable rows shown in Kopi Labs.
      Do not put real customer or business names here. */
   const DATA = {
     tuition: {
@@ -289,7 +289,7 @@
 
   const PLANS = [
     { name: 'Kopi-O', info: 'For one location', desc: 'For one location getting started with bookings in chat.', m: 79, btn: 'Start with Kopi-O',
-      feats: [['bot', 'Booking bot on Telegram'], ['bell', 'FAQ answers and reminders'], ['store', 'Kopi Hub for one location']] },
+      feats: [['bot', 'Booking bot on Telegram'], ['bell', 'FAQ answers and reminders'], ['store', 'Kopi Labs for one location']] },
     { name: 'Kopi', info: 'For growing teams', desc: 'For centres and salons with a growing team.', m: 149, btn: 'Start with Kopi', rec: true,
       feats: [['cup', 'Everything in Kopi-O'], ['users', 'More staff and providers'], ['sliders', 'Your own questions and fields']] },
     { name: 'Kopi Gao', info: 'For several branches', desc: 'For businesses running more than one branch.', m: 249, btn: 'Talk to us',
