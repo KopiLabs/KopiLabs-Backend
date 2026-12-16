@@ -46,6 +46,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261216110000 | more_business_types (templates design and general, labels group/guardian; create_workspace accepts them) | yes | yes |
 | 20261216120000 | staff_book (staff add a booking from the dashboard: finds or creates the client by phone, books via book_service as source crm; book_service now also lets a provider book their OWN calendar) | yes | yes |
 | 20261216130000 | providers_staff_write (only owners and admins can add, change or remove providers; every member can still read them) | yes | yes |
+| 20261217110000 | error_codes (every refusal the bot or website recognises now also carries a stable code in HINT; messages unchanged; 26 functions re-created, GitHub #58) | no | no |
 | 20261217100000 | bot_booking_source (where one business's booking was made: bot, web or crm; read only, for the bot's staff alerts) | no | yes |
 
 ## Tables
@@ -179,6 +180,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | workspace_types.sql | design and general start with their own words and no sample services or subjects, tuition keeps its words and starter services, an unknown type is refused |
 | staff_book.sql | new client created, same phone in another format reuses the same person, a client already on the bot is reused and told, double booking / outside hours / another business's service give no rows, blank name / bad phone / bad email refused, no-phone client reused by name, provider may book only their own calendar (book_service too), another business's owner and signed-out visitors refused |
 | providers_write.sql | owner and admin can add, rename, hide and remove their own business's providers, a plain provider can read but not add, rename, hide or delete anyone (not even themselves), another business can't see or change them, signed-out visitors refused, create_workspace still seeds a solo provider |
+| error_codes.sql | every raise of a recognised message has its code; web_book with a blank name returns the old message and hint name_required |
 | bot_set_student_level.sql | own child saved (trimmed, time written, other custom kept), confirm again, another parent / business / unknown id = not_found and unchanged, empty or long level and no consent refused, audited, browser roles blocked |
 | main_bot_routing.sql | slugs + constraints, deep link / remembered / ask routing, listed vs unlisted search, switching, role never downgraded, unlock + lockout, business-bot ignores start param, no plan self-upgrade, codes hidden, rotation |
 | channels.sql | owner-only connect, reconnect in place, secrets hidden from browser roles, no hijack across workspaces, service-role resolve/token, disabled channel inert, remove deletes the Vault secret |
