@@ -46,6 +46,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261216110000 | more_business_types (templates design and general, labels group/guardian; create_workspace accepts them) | yes | yes |
 | 20261216120000 | staff_book (staff add a booking from the dashboard: finds or creates the client by phone, books via book_service as source crm; book_service now also lets a provider book their OWN calendar) | yes | yes |
 | 20261216130000 | providers_staff_write (only owners and admins can add, change or remove providers; every member can still read them) | yes | yes |
+| 20261217100000 | bot_booking_source (where one business's booking was made: bot, web or crm; read only, for the bot's staff alerts) | no | yes |
 
 ## Tables
 
@@ -140,6 +141,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | web_get_tutor(slug) | public profile of one tutor (no phone/email/ids; `id_verified` badge; `listed` flag so unlisted pages can be `noindex`) | service role | yes | todo |
 | web_list_tutors(subject?, level?, limit?) | directory of LISTED tutors, filter by subject text and exact level, max 50 | service role | yes | todo |
 | bot_log_thread_event(workspace, contact, event, reason?, staff_chat?) | one row in thread_events; parents of that business only; unknown events, long reasons and a staff chat on anything but resumed refused | service role | yes | n/a (bot) |
+| bot_booking_source(workspace, booking) | the booking's `source` (`bot`, `web`, `crm`), or null when it isn't that business's booking; read only | service role | yes | n/a (bot) |
 | bot_get_consent / bot_open_thread / bot_close_thread / bot_get_thread / bot_set_thread_data | consent record read; talk-to-staff state (staff actions checked per business) | service role | yes | n/a (bot) |
 | web_allow(key, max, window_seconds) | shared rate limit for the public website | service role | yes | yes |
 | phone_key(text) | normalises Singapore phone numbers (+65 optional) for matching; `contacts.phone_key` is kept up to date by a trigger | internal | yes | n/a |
@@ -172,6 +174,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | bot_parent_functions.sql | contacts reuse/isolation, consent, services/times scoping, booking + student contact, double-book, foreign contact/service/provider refused, my bookings, cancel/reschedule ownership + cut-off, leads, notify targets, signed-in users blocked |
 | bot_find_contact.sql | unknown chat gives no row and creates none, placeholder, latest consent version, has_phone true/false (blank = none, no phone column returned), another business / channel / a student gives nothing, browser roles blocked |
 | bot_thread_events.sql | every event its own row with its reason / staff chat, empty reason = null, student / another business's parent / unknown id / made-up event / long reason / staff chat on a non-resume refused with nothing written, another business's rows separate, deleting the parent removes its events, browser roles (even the owner) can't call it or read / write the table |
+| bot_booking_source.sql | each source as saved, another business's booking (both ways) / unknown / null id give null, read only (bookings unchanged), signed-in and anon refused |
 | staff_threads_read.sql | an owner reads only their own business's threads, can't change, delete or add any, a tutor sees none, another business's owner sees only theirs, signed-out visitors refused |
 | workspace_types.sql | design and general start with their own words and no sample services or subjects, tuition keeps its words and starter services, an unknown type is refused |
 | staff_book.sql | new client created, same phone in another format reuses the same person, a client already on the bot is reused and told, double booking / outside hours / another business's service give no rows, blank name / bad phone / bad email refused, no-phone client reused by name, provider may book only their own calendar (book_service too), another business's owner and signed-out visitors refused |
