@@ -2,7 +2,7 @@
 -- (get / put with version / delete / expiry / size), updates held while handled (a resend in the hold dropped,
 -- after it handled again, never once done), the sweep, the wake-ups (nothing sent
 -- without Vault values; one request per insert statement with them; an insert never fails because of it), the
--- cron jobs, and browser roles can't call any of it. Rolls back; "PASS" = all held.
+-- cron jobs and their history cleanup, and browser roles can't call any of it. Rolls back; "PASS" = all held.
 begin;
 insert into public.workspaces(id, name) values
   ('10000000-0000-0000-0000-00000000000a', 'A'),
@@ -198,10 +198,29 @@ begin
   if has_table_privilege('authenticated', 'public.reminder_claims', 'select') then raise exception 'FAIL: reminder_claims readable'; end if;
   if has_table_privilege('authenticated', 'public.bot_updates', 'select') then raise exception 'FAIL: bot_updates readable'; end if;
 
-  -- The three cron jobs.
-  select count(*) into n from cron.job where jobname in ('kopi-bot-tick', 'kopi-bot-health', 'kopi-bot-sweep');
-  if n <> 3 then raise exception 'FAIL: cron jobs %', n; end if;
+  -- The four cron jobs.
+  select count(*) into n from cron.job
+   where jobname in ('kopi-bot-tick', 'kopi-bot-health', 'kopi-bot-sweep', 'kopi-bot-cron-cleanup');
+  if n <> 4 then raise exception 'FAIL: cron jobs %', n; end if;
   if (select schedule from cron.job where jobname = 'kopi-bot-tick') <> '* * * * *' then raise exception 'FAIL: tick schedule'; end if;
+  if (select schedule from cron.job where jobname = 'kopi-bot-cron-cleanup') <> '30 19 * * *' then
+    raise exception 'FAIL: cleanup schedule';
+  end if;
+  -- The daily cleanup: our jobs' runs older than 7 days go; a newer run, and another job's old run, stay.
+  insert into cron.job_run_details(jobid, runid, database, username, command, status, start_time, end_time) values
+    ((select jobid from cron.job where jobname = 'kopi-bot-tick'), 900000001, 'postgres', 'postgres', 'x', 'succeeded',
+     now() - interval '8 days', now() - interval '8 days'),
+    ((select jobid from cron.job where jobname = 'kopi-bot-health'), 900000002, 'postgres', 'postgres', 'x', 'failed',
+     now() - interval '8 days', null),
+    ((select jobid from cron.job where jobname = 'kopi-bot-tick'), 900000003, 'postgres', 'postgres', 'x', 'succeeded',
+     now() - interval '6 days', now() - interval '6 days'),
+    (987654321, 900000004, 'postgres', 'postgres', 'x', 'succeeded', now() - interval '30 days', now() - interval '30 days');
+  execute (select command from cron.job where jobname = 'kopi-bot-cron-cleanup');
+  if (select array_agg(runid order by runid) from cron.job_run_details where runid between 900000001 and 900000004)
+     <> '{900000003,900000004}' then
+    raise exception 'FAIL: cleanup kept %', (select array_agg(runid order by runid) from cron.job_run_details
+                                             where runid between 900000001 and 900000004);
+  end if;
 end $$;
 
 -- Browser roles: no execute on any new function.

@@ -10,7 +10,8 @@
 --    a resend in the hold is dropped, a resend after it (the request died) is handled.
 -- 3. Wake-ups: a new alert, and every minute (Supabase Cron), POST to the bot. The address and the shared
 --    secret are read from Vault by name (kopi_bot_base_url, kopi_bot_secret), set by hand, never in git;
---    while they are missing nothing is sent, so local and CI databases stay quiet.
+--    while they are missing nothing is sent, so local and CI databases stay quiet. The cron run history of
+--    these jobs (cron.job_run_details) is kept 7 days.
 -- Service role only, like every bot_* function.
 
 create extension if not exists pg_net with schema extensions;
@@ -272,10 +273,15 @@ create trigger notifications_wake_bot after insert on public.notifications
   for each statement execute function public._bot_alerts_ping();
 
 -- Every minute: reminders, alerts a wake-up missed or a lease let go. Every 5 minutes: the health check.
--- Every 10 minutes: expired notes out. cron.schedule with a name replaces a job of that name.
+-- Every 10 minutes: expired notes out. Daily at 19:30 UTC (03:30 Singapore): the run history of these jobs older
+-- than 7 days (pg_cron keeps every run, about 1,900 rows a day from these). Other jobs' history is left alone.
+-- cron.schedule with a name replaces a job of that name.
 select cron.schedule('kopi-bot-tick', '* * * * *', $cron$select public._bot_ping('/api/tick')$cron$);
 select cron.schedule('kopi-bot-health', '*/5 * * * *', $cron$select public._bot_ping('/api/health')$cron$);
 select cron.schedule('kopi-bot-sweep', '*/10 * * * *', $cron$select public.bot_sessions_sweep()$cron$);
+select cron.schedule('kopi-bot-cron-cleanup', '30 19 * * *', $cron$delete from cron.job_run_details
+  where jobid in (select jobid from cron.job where jobname like 'kopi-bot-%')
+    and coalesce(end_time, start_time) < now() - interval '7 days'$cron$);
 
 -- Grants: service role only.
 revoke execute on function public.bot_claim_notifications(int, int), public.bot_claim_reminder(uuid, int, uuid, text),
