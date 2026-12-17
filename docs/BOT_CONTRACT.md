@@ -179,6 +179,7 @@ When the bot runs as short web requests instead of one long process, use these i
 - The shared bot's token lives in your `.env` (you need it to talk to Telegram) **and** is registered with `register_platform_channel` so `route_chat` can recognise the bot id. `.env` is never committed.
 - A business's own bot: connect it once with `set_channel(p_workspace, 'telegram', p_external_id, p_token)` using the service role (an owner screen comes later); the bot server gets its token with `get_channel_token(p_channel)` (text, or `null` if disabled) and its webhook secret from `resolve_channel(p_type, p_external_id)` → `[{channel_id, workspace_id, webhook_secret}]`. Use the webhook secret as Telegram's `secret_token` and reject updates without it.
 - Do not log tokens, service keys, unlock codes, or message bodies at info level.
+- `bot_sessions` is the bot's own (service role only, bot_sessions_service_only): members and tutors can't read it, so a parent's unfinished booking stays with the bot.
 
 ## Refusal codes (GitHub #58)
 Refusals carry a stable code in `hint` (PostgREST returns it next to `message`). Read `hint` first, fall back to the message.

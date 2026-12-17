@@ -49,6 +49,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261217110000 | error_codes (every refusal the bot or website recognises now also carries a stable code in HINT; messages unchanged; 26 functions re-created, GitHub #58) | no | no |
 | 20261217100000 | bot_booking_source (where one business's booking was made: bot, web or crm; read only, for the bot's staff alerts) | no | yes |
 | 20261218100000 | bot_hosting (the bot on Vercel webhooks: alerts leased to one caller, reminders claimed per recipient, the bot's notes per chat with a version and expiry, Telegram updates held while handled, wake-ups by pg_net and Supabase Cron; add-only) | no | yes |
+| 20261218110000 | bot_sessions_service_only (only the bot reads or writes `bot_sessions`; members, tutors included, lose read access; not add-only) | no | yes |
 
 ## Tables
 
@@ -80,7 +81,8 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | slots | old hand-posted slots (bot only, going away in week 3) | members | — |
 | subjects, faq, custom_fields | tuition setup | members | later |
 | activity | notes/timeline | owner/admin all; provider reads/adds on visible contacts | later |
-| bot_sessions, bot_kv | bot state; `bot_sessions` also `version`, `updated_at`, `expires_at` (bot_hosting) | read: members; write: service role | — |
+| bot_sessions | the bot's notes per chat, with `version`, `updated_at`, `expires_at` (bot_hosting); a parent's unfinished booking: child's name, level, school | service role only (bot_sessions_service_only; was read: members) | — |
+| bot_kv | bot state | read: members; write: service role | — |
 | reminder_claims | which recipient's reminder a bot request has taken (booking, hours, channel, chat) | service role only | n/a |
 | bot_updates | Telegram updates being handled or done (business, bot, update id, hold time) | service role only | n/a |
 
@@ -185,6 +187,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | bot_find_contact.sql | unknown chat gives no row and creates none, placeholder, latest consent version, has_phone true/false (blank = none, no phone column returned), another business / channel / a student gives nothing, browser roles blocked |
 | bot_thread_events.sql | every event its own row with its reason / staff chat, empty reason = null, student / another business's parent / unknown id / made-up event / long reason / staff chat on a non-resume refused with nothing written, another business's rows separate, deleting the parent removes its events, browser roles (even the owner) can't call it or read / write the table |
 | bot_hosting.sql | wake-ups (none without Vault values, one per insert statement), alert leases, reminders per recipient (claim, release, mark once all claimed, a late release), notes (versions, expiry, size, other business), updates (hold, resend dropped, done, a request that died), sweep, cron jobs, browser roles blocked |
+| bot_sessions_service_only.sql | no policy left, signed-in and anon have no select, a tutor can't read or delete the notes, the owner can't read them, the service role still reads and writes |
 | bot_booking_source.sql | each source as saved, another business's booking (both ways) / unknown / null id give null, read only (bookings unchanged), signed-in and anon refused |
 | staff_threads_read.sql | an owner reads only their own business's threads, can't change, delete or add any, a tutor sees none, another business's owner sees only theirs, signed-out visitors refused |
 | workspace_types.sql | design and general start with their own words and no sample services or subjects, tuition keeps its words and starter services, an unknown type is refused |
