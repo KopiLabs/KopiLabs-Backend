@@ -3,8 +3,8 @@
 -- the old polling calls (bot_pending_notifications, bot_mark_reminded) stay as they are.
 --
 -- 1. Claims, so two requests running at once never send the same alert or reminder twice:
---    bot_claim_notifications (a lease on each alert), bot_claim_reminder (first caller wins),
---    bot_release_reminder (undo when the send clearly never reached Telegram).
+--    bot_claim_notifications (a lease on each alert); reminders per recipient (reminder_claims,
+--    bot_due_reminder_targets, bot_claim_reminder, bot_release_reminder when a send never reached Telegram).
 -- 2. The bot's notes per chat in bot_sessions (booking drafts, the "didn't understand" count), with a version
 --    for compare-and-set and an expiry; bot_seen_update drops an update Telegram sends twice.
 -- 3. Wake-ups: a new alert, and every minute (Supabase Cron), POST to the bot. The address and the shared
@@ -51,33 +51,76 @@ begin
   order by p.created_at;
 end $$;
 
--- Marks a booking reminded for p_hours (and the larger overdue hours, as bot_mark_reminded does) and returns true,
--- but only for the first caller: the bot claims before sending, so a reminder goes out at most once.
-create function public.bot_claim_reminder(p_booking uuid, p_hours int) returns boolean
+-- Reminders, one claim per recipient (booking, hour, chat; Winston 17 Dec): a parent whose send failed is retried
+-- even if the tutor got theirs. The bot claims a recipient before sending and releases the claim only when the
+-- send clearly never reached Telegram. bookings.reminded is still the end state: once every recipient of a
+-- booking's due hour is claimed, bot_due_reminder_targets marks it (as bot_mark_reminded does).
+create table public.reminder_claims (
+  booking_id uuid not null references public.bookings(id) on delete cascade,
+  hours      int  not null,
+  channel_id uuid not null,
+  chat_id    text not null,
+  claimed_at timestamptz not null default now(),
+  primary key (booking_id, hours, channel_id, chat_id)
+);
+alter table public.reminder_claims enable row level security;   -- no policies: service role only
+revoke all on public.reminder_claims from anon, authenticated;
+grant all on public.reminder_claims to service_role;
+
+-- bot_due_reminders without the recipients already claimed. A booking whose every recipient for its due hour is
+-- claimed is marked reminded first, so it leaves the list.
+create function public.bot_due_reminder_targets(p_now timestamptz default now())
+returns table(booking_id uuid, workspace_id uuid, hours int, audience text, channel_id uuid, channel_type text,
+              chat_id text, service_name text, provider_name text, student_name text, start_at timestamptz, mode text)
+language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+declare r record;
+begin
+  for r in
+    select d.booking_id as bid, d.hours as hrs from public.bot_due_reminders(p_now) d
+    group by d.booking_id, d.hours
+    having bool_and(exists (select 1 from reminder_claims c where c.booking_id = d.booking_id and c.hours = d.hours
+                                and c.channel_id = d.channel_id and c.chat_id = d.chat_id))
+  loop
+    perform public.bot_mark_reminded(r.bid, r.hrs);
+  end loop;
+  return query
+  select d.* from public.bot_due_reminders(p_now) d
+  where not exists (select 1 from reminder_claims c where c.booking_id = d.booking_id and c.hours = d.hours
+                    and c.channel_id = d.channel_id and c.chat_id = d.chat_id);
+end $$;
+
+-- True for the first caller only: this recipient's reminder for these hours is theirs to send. False for an
+-- unknown booking.
+create function public.bot_claim_reminder(p_booking uuid, p_hours int, p_channel uuid, p_chat_id text)
+returns boolean
 language plpgsql security definer set search_path = public as $$
 declare done boolean;
 begin
-  update bookings b set reminded = (
-    select coalesce(array_agg(distinct u.x order by u.x), '{}')
-    from unnest(b.reminded || array(select e::int from jsonb_array_elements_text(coalesce(w.settings->'reminders_hours', '[24,2]'::jsonb)) e
-                                    where e::int >= p_hours) || p_hours) as u(x))
-  from workspaces w
-  where b.id = p_booking and w.id = b.workspace_id and not (p_hours = any(b.reminded))
+  if not exists (select 1 from bookings where id = p_booking) then
+    return false;
+  end if;
+  insert into reminder_claims (booking_id, hours, channel_id, chat_id) values (p_booking, p_hours, p_channel, p_chat_id)
+  on conflict do nothing
   returning true into done;
   return coalesce(done, false);
 end $$;
 
--- Undo a claim when the bot clearly never sent the reminder (its connection to Telegram failed), so the next tick
--- tries again: takes p_hours and every larger hour off the booking. A larger hour sent earlier comes back off too,
--- but bot_due_reminders only ever offers the smallest due hour (and marking it marks the larger ones), so it is
--- never sent twice. True if the booking was reminded at p_hours.
-create function public.bot_release_reminder(p_booking uuid, p_hours int) returns boolean
+-- Undo one recipient's claim when the send clearly never reached Telegram, so the next tick tries that recipient
+-- again. If the booking was already marked reminded (every recipient claimed), p_hours and the larger hours come
+-- off it again; recipients who got theirs keep their claims, so they aren't sent it twice. True if a claim went.
+create function public.bot_release_reminder(p_booking uuid, p_hours int, p_channel uuid, p_chat_id text)
+returns boolean
 language plpgsql security definer set search_path = public as $$
 declare done boolean;
 begin
-  update bookings b set reminded = array(select x from unnest(b.reminded) x where x < p_hours order by x)
-  where b.id = p_booking and p_hours = any(b.reminded)
+  delete from reminder_claims c
+   where c.booking_id = p_booking and c.hours = p_hours and c.channel_id = p_channel and c.chat_id = p_chat_id
   returning true into done;
+  if done then
+    update bookings b set reminded = array(select x from unnest(b.reminded) x where x < p_hours order by x)
+     where b.id = p_booking and p_hours = any(b.reminded);
+  end if;
   return coalesce(done, false);
 end $$;
 
@@ -149,7 +192,8 @@ begin
   return coalesce(fresh, false);
 end $$;
 
--- Deletes expired notes and update ids older than two days. Returns how many rows went. Run by Supabase Cron.
+-- Deletes expired notes, update ids older than two days and old reminder claims. Returns how many notes and
+-- update ids went. Run by Supabase Cron.
 create function public.bot_sessions_sweep() returns int
 language plpgsql security definer set search_path = public as $$
 declare a int; b int;
@@ -158,6 +202,7 @@ begin
   get diagnostics a = row_count;
   delete from bot_kv where k like 'tg\_update:%' and created_at < now() - interval '2 days';
   get diagnostics b = row_count;
+  delete from reminder_claims where claimed_at < now() - interval '8 days';   -- reminders look 7 days ahead
   return a + b;
 end $$;
 
@@ -201,14 +246,14 @@ select cron.schedule('kopi-bot-health', '*/5 * * * *', $cron$select public._bot_
 select cron.schedule('kopi-bot-sweep', '*/10 * * * *', $cron$select public.bot_sessions_sweep()$cron$);
 
 -- Grants: service role only.
-revoke execute on function public.bot_claim_notifications(int, int), public.bot_claim_reminder(uuid, int),
-  public.bot_release_reminder(uuid, int),
+revoke execute on function public.bot_claim_notifications(int, int), public.bot_claim_reminder(uuid, int, uuid, text),
+  public.bot_release_reminder(uuid, int, uuid, text), public.bot_due_reminder_targets(timestamptz),
   public.bot_session_get(uuid, text), public.bot_session_put(uuid, text, text, text, jsonb, timestamptz, int),
   public.bot_session_delete(uuid, text, int), public.bot_seen_update(uuid, text, bigint),
   public.bot_sessions_sweep(), public._bot_ping(text), public._bot_alerts_ping()
   from public, anon, authenticated;
-grant execute on function public.bot_claim_notifications(int, int), public.bot_claim_reminder(uuid, int),
-  public.bot_release_reminder(uuid, int),
+grant execute on function public.bot_claim_notifications(int, int), public.bot_claim_reminder(uuid, int, uuid, text),
+  public.bot_release_reminder(uuid, int, uuid, text), public.bot_due_reminder_targets(timestamptz),
   public.bot_session_get(uuid, text), public.bot_session_put(uuid, text, text, text, jsonb, timestamptz, int),
   public.bot_session_delete(uuid, text, int), public.bot_seen_update(uuid, text, bigint),
   public.bot_sessions_sweep()

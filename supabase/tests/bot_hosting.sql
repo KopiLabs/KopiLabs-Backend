@@ -16,7 +16,9 @@ insert into public.channels(id, workspace_id, type, external_id, status) values
 insert into public.chat_links(workspace_id, channel_id, chat_id, role, provider_id) values
   ('10000000-0000-0000-0000-00000000000a', '40000000-0000-0000-0000-000000000001', '-500', 'admin', null),
   ('10000000-0000-0000-0000-00000000000a', '40000000-0000-0000-0000-000000000001', '222', 'tutor',
-   '20000000-0000-0000-0000-00000000000a');   -- the booking's tutor: makes it show in bot_due_reminders
+   '20000000-0000-0000-0000-00000000000a'),   -- the booking's tutor, two chats: two reminder recipients
+  ('10000000-0000-0000-0000-00000000000a', '40000000-0000-0000-0000-000000000001', '223', 'tutor',
+   '20000000-0000-0000-0000-00000000000a');
 
 do $$
 declare wa uuid := '10000000-0000-0000-0000-00000000000a'; wb uuid := '10000000-0000-0000-0000-00000000000b';
@@ -55,32 +57,61 @@ begin
   select count(distinct notification_id) into n from public.bot_pending_notifications(50);
   if n <> 2 then raise exception 'FAIL: bot_pending_notifications changed (%)', n; end if;
 
-  -- Reminders: the booking is 20 h away, so 24 h is due; the first claim wins, the second doesn't.
-  if not exists (select 1 from public.bot_due_reminders() where booking_id = '30000000-0000-0000-0000-000000000001' and hours = 24) then
-    raise exception 'FAIL: test setup: the booking is not due';
+  -- Reminders, per recipient: the booking is 20 h away, so 24 h is due for both tutor chats (222 and 223).
+  select count(*) into n from public.bot_due_reminder_targets() where booking_id = '30000000-0000-0000-0000-000000000001' and hours = 24;
+  if n <> 2 then raise exception 'FAIL: test setup: % recipients due', n; end if;
+  if not public.bot_claim_reminder('30000000-0000-0000-0000-000000000001', 24, '40000000-0000-0000-0000-000000000001', '222') then
+    raise exception 'FAIL: first claim of 222';
   end if;
-  if not public.bot_claim_reminder('30000000-0000-0000-0000-000000000001', 24) then raise exception 'FAIL: first reminder claim'; end if;
-  if public.bot_claim_reminder('30000000-0000-0000-0000-000000000001', 24) then raise exception 'FAIL: reminder claimed twice'; end if;
+  if public.bot_claim_reminder('30000000-0000-0000-0000-000000000001', 24, '40000000-0000-0000-0000-000000000001', '222') then
+    raise exception 'FAIL: 222 claimed twice';
+  end if;
+  if public.bot_claim_reminder('30000000-0000-0000-0000-0000000000ff', 24, '40000000-0000-0000-0000-000000000001', '222') then
+    raise exception 'FAIL: claimed an unknown booking';
+  end if;
+  -- Only 223 is still due, and the booking isn't marked yet.
+  if (select array_agg(chat_id) from public.bot_due_reminder_targets() where booking_id = '30000000-0000-0000-0000-000000000001') <> '{223}' then
+    raise exception 'FAIL: due after claiming 222';
+  end if;
+  if (select reminded from public.bookings where id = '30000000-0000-0000-0000-000000000001') <> '{}' then raise exception 'FAIL: marked too early'; end if;
+  -- 223's send never reached Telegram: released, still due, the tutor at 222 not offered again.
+  perform public.bot_claim_reminder('30000000-0000-0000-0000-000000000001', 24, '40000000-0000-0000-0000-000000000001', '223');
+  if not public.bot_release_reminder('30000000-0000-0000-0000-000000000001', 24, '40000000-0000-0000-0000-000000000001', '223') then
+    raise exception 'FAIL: release 223';
+  end if;
+  if public.bot_release_reminder('30000000-0000-0000-0000-000000000001', 24, '40000000-0000-0000-0000-000000000001', '223') then
+    raise exception 'FAIL: released twice';
+  end if;
+  if (select array_agg(chat_id) from public.bot_due_reminder_targets() where booking_id = '30000000-0000-0000-0000-000000000001') <> '{223}' then
+    raise exception 'FAIL: due after the release';
+  end if;
+  -- Retried and claimed: every recipient claimed, so the next due call marks the booking and lists nothing.
+  perform public.bot_claim_reminder('30000000-0000-0000-0000-000000000001', 24, '40000000-0000-0000-0000-000000000001', '223');
+  if exists (select 1 from public.bot_due_reminder_targets() where booking_id = '30000000-0000-0000-0000-000000000001') then
+    raise exception 'FAIL: still due with every recipient claimed';
+  end if;
   if (select reminded from public.bookings where id = '30000000-0000-0000-0000-000000000001') <> '{24}' then
-    raise exception 'FAIL: reminded = %', (select reminded from public.bookings where id = '30000000-0000-0000-0000-000000000001');
+    raise exception 'FAIL: not marked once all claimed';
   end if;
-  if exists (select 1 from public.bot_due_reminders() where booking_id = '30000000-0000-0000-0000-000000000001' and hours = 24) then
-    raise exception 'FAIL: still due after the claim';
+  -- A release after the booking was marked takes the mark off again, and only that recipient comes back.
+  perform public.bot_release_reminder('30000000-0000-0000-0000-000000000001', 24, '40000000-0000-0000-0000-000000000001', '223');
+  if (select reminded from public.bookings where id = '30000000-0000-0000-0000-000000000001') <> '{}' then
+    raise exception 'FAIL: mark kept after a release';
   end if;
-
-  -- Release (the send clearly failed): due again, claimable once more; a second release finds nothing.
-  if not public.bot_release_reminder('30000000-0000-0000-0000-000000000001', 24) then raise exception 'FAIL: release'; end if;
-  if public.bot_release_reminder('30000000-0000-0000-0000-000000000001', 24) then raise exception 'FAIL: released twice'; end if;
-  if not exists (select 1 from public.bot_due_reminders() where booking_id = '30000000-0000-0000-0000-000000000001' and hours = 24) then
-    raise exception 'FAIL: not due again after the release';
+  if (select array_agg(chat_id) from public.bot_due_reminder_targets() where booking_id = '30000000-0000-0000-0000-000000000001') <> '{223}' then
+    raise exception 'FAIL: due after a late release';
   end if;
-  if not public.bot_claim_reminder('30000000-0000-0000-0000-000000000001', 24) then raise exception 'FAIL: claim after release'; end if;
-  -- A smaller hour reminded before the claim stays (only p_hours and larger come off).
+  -- A smaller hour reminded before stays (only p_hours and larger come off).
+  perform public.bot_claim_reminder('30000000-0000-0000-0000-000000000001', 24, '40000000-0000-0000-0000-000000000001', '223');
   update public.bookings set reminded = '{2,24}' where id = '30000000-0000-0000-0000-000000000001';
-  perform public.bot_release_reminder('30000000-0000-0000-0000-000000000001', 24);
+  perform public.bot_release_reminder('30000000-0000-0000-0000-000000000001', 24, '40000000-0000-0000-0000-000000000001', '223');
   if (select reminded from public.bookings where id = '30000000-0000-0000-0000-000000000001') <> '{2}' then
     raise exception 'FAIL: release took a smaller hour';
   end if;
+  -- The old polling call is unchanged: it still lists both recipients' booking for its own way of working.
+  update public.bookings set reminded = '{}' where id = '30000000-0000-0000-0000-000000000001';
+  select count(*) into n from public.bot_due_reminders() where booking_id = '30000000-0000-0000-0000-000000000001';
+  if n <> 2 then raise exception 'FAIL: bot_due_reminders changed (%)', n; end if;
 
   -- Notes: new, read back, saved at the right version only, never seen from another business.
   v := public.bot_session_put(wa, 'telegram:111', 'telegram', '111', '{"step":"time"}', now() + interval '30 minutes');
@@ -139,6 +170,9 @@ begin
   if not exists (select 1 from public.bot_sessions where key = 'telegram:113') then raise exception 'FAIL: sweep took live notes'; end if;
   if not exists (select 1 from public.bot_kv where k = 'tg_update:1002:42') then raise exception 'FAIL: sweep took a new update id'; end if;
 
+  -- Members can't reach the claims table.
+  if has_table_privilege('authenticated', 'public.reminder_claims', 'select') then raise exception 'FAIL: reminder_claims readable'; end if;
+
   -- The three cron jobs.
   select count(*) into n from cron.job where jobname in ('kopi-bot-tick', 'kopi-bot-health', 'kopi-bot-sweep');
   if n <> 3 then raise exception 'FAIL: cron jobs %', n; end if;
@@ -149,8 +183,8 @@ end $$;
 do $$
 declare f text; r text;
 begin
-  foreach f in array array['public.bot_claim_notifications(integer,integer)', 'public.bot_claim_reminder(uuid,integer)',
-      'public.bot_release_reminder(uuid,integer)',
+  foreach f in array array['public.bot_claim_notifications(integer,integer)', 'public.bot_claim_reminder(uuid,integer,uuid,text)',
+      'public.bot_release_reminder(uuid,integer,uuid,text)', 'public.bot_due_reminder_targets(timestamp with time zone)',
       'public.bot_session_get(uuid,text)', 'public.bot_session_put(uuid,text,text,text,jsonb,timestamp with time zone,integer)',
       'public.bot_session_delete(uuid,text,integer)', 'public.bot_seen_update(uuid,text,bigint)',
       'public.bot_sessions_sweep()', 'public._bot_ping(text)'] loop
