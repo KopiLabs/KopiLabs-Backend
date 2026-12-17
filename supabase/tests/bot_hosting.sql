@@ -1,5 +1,6 @@
 -- bot_hosting: claims (an alert is leased to one caller; a reminder is claimed once), the bot's notes per chat
--- (get / put with version / delete / expiry / size), update ids seen once, the sweep, the wake-ups (nothing sent
+-- (get / put with version / delete / expiry / size), updates held while handled (a resend in the hold dropped,
+-- after it handled again, never once done), the sweep, the wake-ups (nothing sent
 -- without Vault values; one request per insert statement with them; an insert never fails because of it), the
 -- cron jobs, and browser roles can't call any of it. Rolls back; "PASS" = all held.
 begin;
@@ -155,23 +156,47 @@ begin
   if not public.bot_session_delete(wa, 'telegram:111', 3) then raise exception 'FAIL: delete'; end if;
   if public.bot_session_delete(wa, 'telegram:111') then raise exception 'FAIL: deleted twice'; end if;
 
-  -- Update ids: once only, per business and bot.
-  if not public.bot_seen_update(wa, '1001', 42) then raise exception 'FAIL: first update id'; end if;
-  if public.bot_seen_update(wa, '1001', 42) then raise exception 'FAIL: resent update not dropped'; end if;
-  if not public.bot_seen_update(wa, '1002', 42) then raise exception 'FAIL: another bot''s update id'; end if;
+  -- Updates: the first caller holds it for 2 minutes; a resend in the hold is dropped; per business and bot.
+  if not public.bot_seen_update(wa, '1001', 42) then raise exception 'FAIL: first update'; end if;
+  if (select held_until from public.bot_updates where bot = '1001' and update_id = 42)
+     not between now() + interval '119 seconds' and now() + interval '121 seconds' then
+    raise exception 'FAIL: not held for 2 minutes';
+  end if;
+  if public.bot_seen_update(wa, '1001', 42) then raise exception 'FAIL: resend in the hold not dropped'; end if;
+  if not public.bot_seen_update(wa, '1002', 42) then raise exception 'FAIL: another bot''s update'; end if;
+  if not public.bot_seen_update(wa, '1001', 43, 5) then raise exception 'FAIL: short hold'; end if;
+  if (select held_until from public.bot_updates where bot = '1001' and update_id = 43) < now() + interval '10 seconds' then
+    raise exception 'FAIL: a hold under 10 s accepted';
+  end if;
+  -- Handled: done, never handled again, even after the hold.
+  if not public.bot_update_done(wa, '1001', 42) then raise exception 'FAIL: done'; end if;
+  if public.bot_update_done(wa, '1001', 42) then raise exception 'FAIL: done twice'; end if;
+  if public.bot_update_done(wa, '1001', 99) then raise exception 'FAIL: done for an unknown update'; end if;
+  update public.bot_updates set held_until = now() - interval '1 second' where bot = '1001' and update_id = 42;
+  if public.bot_seen_update(wa, '1001', 42) then raise exception 'FAIL: a done update handled again'; end if;
+  -- The request died while handling (crash): no done; once the hold runs out, the resend is handled again, by
+  -- one caller only.
+  update public.bot_updates set held_until = now() - interval '1 second' where bot = '1002' and update_id = 42;
+  if not public.bot_seen_update(wa, '1002', 42) then raise exception 'FAIL: resend after a crash dropped'; end if;
+  if public.bot_seen_update(wa, '1002', 42) then raise exception 'FAIL: crash resend taken twice'; end if;
+  if not public.bot_update_done(wa, '1002', 42) then raise exception 'FAIL: done after the crash resend'; end if;
+  -- Another business's update with the same bot and id is its own.
+  if not public.bot_seen_update(wb, '1001', 42) then raise exception 'FAIL: other business'; end if;
 
-  -- Sweep: expired notes and old update ids go, live ones stay.
+  -- Sweep: expired notes and old updates go, live ones stay.
   perform public.bot_session_put(wa, 'telegram:113', 'telegram', '113', '{}', now() + interval '30 minutes');
   perform public.bot_session_put(wa, 'telegram:114', 'telegram', '114', '{}', now() + interval '30 minutes');
   update public.bot_sessions set expires_at = now() - interval '1 minute' where key = 'telegram:114';
-  update public.bot_kv set created_at = now() - interval '3 days' where k = 'tg_update:1001:42';
+  update public.bot_updates set created_at = now() - interval '3 days' where workspace_id = wa and bot = '1001' and update_id = 42;
   n := public.bot_sessions_sweep();
   if n <> 2 then raise exception 'FAIL: sweep removed %', n; end if;
   if not exists (select 1 from public.bot_sessions where key = 'telegram:113') then raise exception 'FAIL: sweep took live notes'; end if;
-  if not exists (select 1 from public.bot_kv where k = 'tg_update:1002:42') then raise exception 'FAIL: sweep took a new update id'; end if;
+  if not exists (select 1 from public.bot_updates where bot = '1002' and update_id = 42) then raise exception 'FAIL: sweep took a new update'; end if;
+  if exists (select 1 from public.bot_updates where workspace_id = wa and bot = '1001' and update_id = 42) then raise exception 'FAIL: sweep kept an old update'; end if;
 
-  -- Members can't reach the claims table.
+  -- Members can't reach the claims or updates tables.
   if has_table_privilege('authenticated', 'public.reminder_claims', 'select') then raise exception 'FAIL: reminder_claims readable'; end if;
+  if has_table_privilege('authenticated', 'public.bot_updates', 'select') then raise exception 'FAIL: bot_updates readable'; end if;
 
   -- The three cron jobs.
   select count(*) into n from cron.job where jobname in ('kopi-bot-tick', 'kopi-bot-health', 'kopi-bot-sweep');
@@ -186,7 +211,8 @@ begin
   foreach f in array array['public.bot_claim_notifications(integer,integer)', 'public.bot_claim_reminder(uuid,integer,uuid,text)',
       'public.bot_release_reminder(uuid,integer,uuid,text)', 'public.bot_due_reminder_targets(timestamp with time zone)',
       'public.bot_session_get(uuid,text)', 'public.bot_session_put(uuid,text,text,text,jsonb,timestamp with time zone,integer)',
-      'public.bot_session_delete(uuid,text,integer)', 'public.bot_seen_update(uuid,text,bigint)',
+      'public.bot_session_delete(uuid,text,integer)', 'public.bot_seen_update(uuid,text,bigint,integer)',
+      'public.bot_update_done(uuid,text,bigint)',
       'public.bot_sessions_sweep()', 'public._bot_ping(text)'] loop
     foreach r in array array['anon', 'authenticated'] loop
       if has_function_privilege(r, f, 'execute') then raise exception 'FAIL: % can call %', r, f; end if;

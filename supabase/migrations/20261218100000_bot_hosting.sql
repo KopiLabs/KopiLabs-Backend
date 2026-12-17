@@ -6,7 +6,8 @@
 --    bot_claim_notifications (a lease on each alert); reminders per recipient (reminder_claims,
 --    bot_due_reminder_targets, bot_claim_reminder, bot_release_reminder when a send never reached Telegram).
 -- 2. The bot's notes per chat in bot_sessions (booking drafts, the "didn't understand" count), with a version
---    for compare-and-set and an expiry; bot_seen_update drops an update Telegram sends twice.
+--    for compare-and-set and an expiry. Updates from Telegram held while one request handles them (bot_updates):
+--    a resend in the hold is dropped, a resend after it (the request died) is handled.
 -- 3. Wake-ups: a new alert, and every minute (Supabase Cron), POST to the bot. The address and the shared
 --    secret are read from Vault by name (kopi_bot_base_url, kopi_bot_secret), set by hand, never in git;
 --    while they are missing nothing is sent, so local and CI databases stay quiet.
@@ -129,7 +130,6 @@ alter table public.bot_sessions add column if not exists version int not null de
 alter table public.bot_sessions add column if not exists updated_at timestamptz not null default now();
 alter table public.bot_sessions add column if not exists expires_at timestamptz;
 create index if not exists bot_sessions_expires_idx on public.bot_sessions(expires_at) where expires_at is not null;
-alter table public.bot_kv add column if not exists created_at timestamptz not null default now();
 
 -- The chat's notes, unless they have expired.
 create function public.bot_session_get(p_workspace uuid, p_key text)
@@ -181,26 +181,58 @@ language sql security definer set search_path = public as $$
   select exists (select 1 from d)
 $$;
 
--- True the first time an update id arrives for this bot; false for a resend (Telegram retries if we're slow).
-create function public.bot_seen_update(p_workspace uuid, p_bot text, p_update_id bigint) returns boolean
+-- Updates from Telegram (Winston, 17 Dec): one request holds an update while it handles it, as the alert claims
+-- do. Telegram sends an update again when we answer slowly or not at all: a resend during the hold is dropped; a
+-- resend after the hold ran out (the request died before finishing) is handled again. Done = never again.
+create table public.bot_updates (
+  workspace_id uuid   not null references public.workspaces(id) on delete cascade,
+  bot          text   not null,
+  update_id    bigint not null,
+  state        text   not null default 'handling' check (state in ('handling', 'done')),
+  held_until   timestamptz not null,
+  created_at   timestamptz not null default now(),
+  primary key (workspace_id, bot, update_id)
+);
+alter table public.bot_updates enable row level security;   -- no policies: service role only
+revoke all on public.bot_updates from anon, authenticated;
+grant all on public.bot_updates to service_role;
+
+-- True when this caller is to handle the update: it's new, or the hold on it ran out before it was done. The
+-- caller then holds it for p_hold_seconds (10 to 600). False while another caller holds it, and once it's done.
+create function public.bot_seen_update(p_workspace uuid, p_bot text, p_update_id bigint, p_hold_seconds int default 120)
+returns boolean
 language plpgsql security definer set search_path = public as $$
-declare fresh boolean;
+declare mine boolean;
 begin
-  insert into bot_kv (workspace_id, k, v) values (p_workspace, 'tg_update:' || p_bot || ':' || p_update_id, null)
-  on conflict (workspace_id, k) do nothing
-  returning true into fresh;
-  return coalesce(fresh, false);
+  insert into bot_updates as u (workspace_id, bot, update_id, held_until)
+  values (p_workspace, p_bot, p_update_id, now() + make_interval(secs => least(greatest(p_hold_seconds, 10), 600)))
+  on conflict (workspace_id, bot, update_id) do update
+    set held_until = excluded.held_until
+    where u.state = 'handling' and u.held_until <= now()
+  returning true into mine;
+  return coalesce(mine, false);
 end $$;
 
--- Deletes expired notes, update ids older than two days and old reminder claims. Returns how many notes and
--- update ids went. Run by Supabase Cron.
+-- The update was handled (an error the bot dealt with counts): never handled again. True if it was being handled.
+create function public.bot_update_done(p_workspace uuid, p_bot text, p_update_id bigint)
+returns boolean
+language sql security definer set search_path = public as $$
+  with d as (update bot_updates u set state = 'done'
+             where u.workspace_id = p_workspace and u.bot = p_bot and u.update_id = p_update_id
+               and u.state = 'handling'
+             returning 1)
+  select exists (select 1 from d)
+$$;
+
+-- Deletes expired notes, updates older than two days and old reminder claims. Returns how many notes and
+-- updates went. Run by Supabase Cron.
 create function public.bot_sessions_sweep() returns int
 language plpgsql security definer set search_path = public as $$
 declare a int; b int;
 begin
   delete from bot_sessions where expires_at is not null and expires_at <= now();
   get diagnostics a = row_count;
-  delete from bot_kv where k like 'tg\_update:%' and created_at < now() - interval '2 days';
+  delete from bot_updates where created_at < now() - interval '2 days';   -- Telegram keeps an update 24 h
   get diagnostics b = row_count;
   delete from reminder_claims where claimed_at < now() - interval '8 days';   -- reminders look 7 days ahead
   return a + b;
@@ -249,12 +281,14 @@ select cron.schedule('kopi-bot-sweep', '*/10 * * * *', $cron$select public.bot_s
 revoke execute on function public.bot_claim_notifications(int, int), public.bot_claim_reminder(uuid, int, uuid, text),
   public.bot_release_reminder(uuid, int, uuid, text), public.bot_due_reminder_targets(timestamptz),
   public.bot_session_get(uuid, text), public.bot_session_put(uuid, text, text, text, jsonb, timestamptz, int),
-  public.bot_session_delete(uuid, text, int), public.bot_seen_update(uuid, text, bigint),
+  public.bot_session_delete(uuid, text, int), public.bot_seen_update(uuid, text, bigint, int),
+  public.bot_update_done(uuid, text, bigint),
   public.bot_sessions_sweep(), public._bot_ping(text), public._bot_alerts_ping()
   from public, anon, authenticated;
 grant execute on function public.bot_claim_notifications(int, int), public.bot_claim_reminder(uuid, int, uuid, text),
   public.bot_release_reminder(uuid, int, uuid, text), public.bot_due_reminder_targets(timestamptz),
   public.bot_session_get(uuid, text), public.bot_session_put(uuid, text, text, text, jsonb, timestamptz, int),
-  public.bot_session_delete(uuid, text, int), public.bot_seen_update(uuid, text, bigint),
+  public.bot_session_delete(uuid, text, int), public.bot_seen_update(uuid, text, bigint, int),
+  public.bot_update_done(uuid, text, bigint),
   public.bot_sessions_sweep()
   to service_role;
