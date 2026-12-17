@@ -13,8 +13,10 @@ insert into public.bookings(id, workspace_id, provider_id, student_name, start_a
    'k', now() + interval '20 hours', now() + interval '21 hours', now() - interval '3 days');
 insert into public.channels(id, workspace_id, type, external_id, status) values
   ('40000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-00000000000a', 'telegram', '1001', 'active');
-insert into public.chat_links(workspace_id, channel_id, chat_id, role) values
-  ('10000000-0000-0000-0000-00000000000a', '40000000-0000-0000-0000-000000000001', '-500', 'admin');
+insert into public.chat_links(workspace_id, channel_id, chat_id, role, provider_id) values
+  ('10000000-0000-0000-0000-00000000000a', '40000000-0000-0000-0000-000000000001', '-500', 'admin', null),
+  ('10000000-0000-0000-0000-00000000000a', '40000000-0000-0000-0000-000000000001', '222', 'tutor',
+   '20000000-0000-0000-0000-00000000000a');   -- the booking's tutor: makes it show in bot_due_reminders
 
 do $$
 declare wa uuid := '10000000-0000-0000-0000-00000000000a'; wb uuid := '10000000-0000-0000-0000-00000000000b';
@@ -54,6 +56,9 @@ begin
   if n <> 2 then raise exception 'FAIL: bot_pending_notifications changed (%)', n; end if;
 
   -- Reminders: the booking is 20 h away, so 24 h is due; the first claim wins, the second doesn't.
+  if not exists (select 1 from public.bot_due_reminders() where booking_id = '30000000-0000-0000-0000-000000000001' and hours = 24) then
+    raise exception 'FAIL: test setup: the booking is not due';
+  end if;
   if not public.bot_claim_reminder('30000000-0000-0000-0000-000000000001', 24) then raise exception 'FAIL: first reminder claim'; end if;
   if public.bot_claim_reminder('30000000-0000-0000-0000-000000000001', 24) then raise exception 'FAIL: reminder claimed twice'; end if;
   if (select reminded from public.bookings where id = '30000000-0000-0000-0000-000000000001') <> '{24}' then
@@ -61,6 +66,20 @@ begin
   end if;
   if exists (select 1 from public.bot_due_reminders() where booking_id = '30000000-0000-0000-0000-000000000001' and hours = 24) then
     raise exception 'FAIL: still due after the claim';
+  end if;
+
+  -- Release (the send clearly failed): due again, claimable once more; a second release finds nothing.
+  if not public.bot_release_reminder('30000000-0000-0000-0000-000000000001', 24) then raise exception 'FAIL: release'; end if;
+  if public.bot_release_reminder('30000000-0000-0000-0000-000000000001', 24) then raise exception 'FAIL: released twice'; end if;
+  if not exists (select 1 from public.bot_due_reminders() where booking_id = '30000000-0000-0000-0000-000000000001' and hours = 24) then
+    raise exception 'FAIL: not due again after the release';
+  end if;
+  if not public.bot_claim_reminder('30000000-0000-0000-0000-000000000001', 24) then raise exception 'FAIL: claim after release'; end if;
+  -- A smaller hour reminded before the claim stays (only p_hours and larger come off).
+  update public.bookings set reminded = '{2,24}' where id = '30000000-0000-0000-0000-000000000001';
+  perform public.bot_release_reminder('30000000-0000-0000-0000-000000000001', 24);
+  if (select reminded from public.bookings where id = '30000000-0000-0000-0000-000000000001') <> '{2}' then
+    raise exception 'FAIL: release took a smaller hour';
   end if;
 
   -- Notes: new, read back, saved at the right version only, never seen from another business.
@@ -131,6 +150,7 @@ do $$
 declare f text; r text;
 begin
   foreach f in array array['public.bot_claim_notifications(integer,integer)', 'public.bot_claim_reminder(uuid,integer)',
+      'public.bot_release_reminder(uuid,integer)',
       'public.bot_session_get(uuid,text)', 'public.bot_session_put(uuid,text,text,text,jsonb,timestamp with time zone,integer)',
       'public.bot_session_delete(uuid,text,integer)', 'public.bot_seen_update(uuid,text,bigint)',
       'public.bot_sessions_sweep()', 'public._bot_ping(text)'] loop

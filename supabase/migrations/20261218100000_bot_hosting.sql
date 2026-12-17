@@ -3,7 +3,8 @@
 -- the old polling calls (bot_pending_notifications, bot_mark_reminded) stay as they are.
 --
 -- 1. Claims, so two requests running at once never send the same alert or reminder twice:
---    bot_claim_notifications (a lease on each alert), bot_claim_reminder (first caller wins).
+--    bot_claim_notifications (a lease on each alert), bot_claim_reminder (first caller wins),
+--    bot_release_reminder (undo when the send clearly never reached Telegram).
 -- 2. The bot's notes per chat in bot_sessions (booking drafts, the "didn't understand" count), with a version
 --    for compare-and-set and an expiry; bot_seen_update drops an update Telegram sends twice.
 -- 3. Wake-ups: a new alert, and every minute (Supabase Cron), POST to the bot. The address and the shared
@@ -62,6 +63,20 @@ begin
                                     where e::int >= p_hours) || p_hours) as u(x))
   from workspaces w
   where b.id = p_booking and w.id = b.workspace_id and not (p_hours = any(b.reminded))
+  returning true into done;
+  return coalesce(done, false);
+end $$;
+
+-- Undo a claim when the bot clearly never sent the reminder (its connection to Telegram failed), so the next tick
+-- tries again: takes p_hours and every larger hour off the booking. A larger hour sent earlier comes back off too,
+-- but bot_due_reminders only ever offers the smallest due hour (and marking it marks the larger ones), so it is
+-- never sent twice. True if the booking was reminded at p_hours.
+create function public.bot_release_reminder(p_booking uuid, p_hours int) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare done boolean;
+begin
+  update bookings b set reminded = array(select x from unnest(b.reminded) x where x < p_hours order by x)
+  where b.id = p_booking and p_hours = any(b.reminded)
   returning true into done;
   return coalesce(done, false);
 end $$;
@@ -187,11 +202,13 @@ select cron.schedule('kopi-bot-sweep', '*/10 * * * *', $cron$select public.bot_s
 
 -- Grants: service role only.
 revoke execute on function public.bot_claim_notifications(int, int), public.bot_claim_reminder(uuid, int),
+  public.bot_release_reminder(uuid, int),
   public.bot_session_get(uuid, text), public.bot_session_put(uuid, text, text, text, jsonb, timestamptz, int),
   public.bot_session_delete(uuid, text, int), public.bot_seen_update(uuid, text, bigint),
   public.bot_sessions_sweep(), public._bot_ping(text), public._bot_alerts_ping()
   from public, anon, authenticated;
 grant execute on function public.bot_claim_notifications(int, int), public.bot_claim_reminder(uuid, int),
+  public.bot_release_reminder(uuid, int),
   public.bot_session_get(uuid, text), public.bot_session_put(uuid, text, text, text, jsonb, timestamptz, int),
   public.bot_session_delete(uuid, text, int), public.bot_seen_update(uuid, text, bigint),
   public.bot_sessions_sweep()
