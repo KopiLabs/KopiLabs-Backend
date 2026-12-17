@@ -170,6 +170,12 @@ Replying to a parent: when the admin answers a `message_from_parent`, call `bot_
 - A business's own bot: connect it once with `set_channel(p_workspace, 'telegram', p_external_id, p_token)` using the service role (an owner screen comes later); the bot server gets its token with `get_channel_token(p_channel)` (text, or `null` if disabled) and its webhook secret from `resolve_channel(p_type, p_external_id)` → `[{channel_id, workspace_id, webhook_secret}]`. Use the webhook secret as Telegram's `secret_token` and reject updates without it.
 - Do not log tokens, service keys, unlock codes, or message bodies at info level.
 
+## Refusal codes (GitHub #58)
+Refusals carry a stable code in `hint` (PostgREST returns it next to `message`). Read `hint` first, fall back to the message.
+`consent_required`, `not_eligible`, `trial_used`, `unknown_contact`, `name_required`, `too_many_attempts`, `already_admin`,
+`link_used`, `not_admin_chat`, `unknown_provider`, `too_many_invites`, `cannot_remove_self`, `not_allowed`.
+`name_required` also covers a name that is too long. Result words (`not_found`, `too_late`, ...) are unchanged.
+
 ## 9. Things the bot must handle
 
 - **`null` / `unavailable` on booking**: the time was taken. Re-fetch times and show new ones.
