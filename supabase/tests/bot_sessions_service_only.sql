@@ -8,9 +8,9 @@ insert into public.workspaces(id, name) values ('10000000-0000-0000-0000-0000000
 insert into public.members(workspace_id, user_id, role) values
   ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a1', 'owner'),
   ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a2', 'provider');
-insert into public.bot_sessions(workspace_id, key, channel, chat_id, state_data, expires_at) values
+insert into public.bot_sessions(workspace_id, key, channel, chat_id, state_data) values
   ('10000000-0000-0000-0000-00000000000a', 'telegram:111', 'telegram', '111',
-   '{"conversation":{"booking_draft":{"child":{"name":"Ben"}}}}', now() + interval '30 minutes');
+   '{"conversation":{"booking_draft":{"child":{"name":"Ben"}}}}');
 
 do $$ begin
   if exists (select 1 from pg_policies where tablename = 'bot_sessions') then raise exception 'FAIL: a policy is left'; end if;
@@ -45,6 +45,8 @@ do $$ begin
   if public.bot_session_get('10000000-0000-0000-0000-00000000000a', 'telegram:111') is null then
     raise exception 'FAIL: bot_session_get';
   end if;
+  update public.bot_sessions set state_data = '{}' where key = 'telegram:111';
+  if not found then raise exception 'FAIL: the bot can no longer write its notes'; end if;
 end $$;
 reset role;
 
