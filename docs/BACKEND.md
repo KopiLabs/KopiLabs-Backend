@@ -48,6 +48,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261216130000 | providers_staff_write (only owners and admins can add, change or remove providers; every member can still read them) | yes | yes |
 | 20261217110000 | error_codes (every refusal the bot or website recognises now also carries a stable code in HINT; messages unchanged; 26 functions re-created, GitHub #58) | no | no |
 | 20261217100000 | bot_booking_source (where one business's booking was made: bot, web or crm; read only, for the bot's staff alerts) | no | yes |
+| 20261218100000 | bot_hosting (the bot on Vercel webhooks: alerts leased to one caller, reminders claimed per recipient, the bot's notes per chat with a version and expiry, Telegram updates held while handled, wake-ups by pg_net and Supabase Cron; add-only) | no | yes |
 
 ## Tables
 
@@ -79,7 +80,9 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | slots | old hand-posted slots (bot only, going away in week 3) | members | — |
 | subjects, faq, custom_fields | tuition setup | members | later |
 | activity | notes/timeline | owner/admin all; provider reads/adds on visible contacts | later |
-| bot_sessions, bot_kv | bot state | read: members; write: service role | — |
+| bot_sessions, bot_kv | bot state; `bot_sessions` also `version`, `updated_at`, `expires_at` (bot_hosting) | read: members; write: service role | — |
+| reminder_claims | which recipient's reminder a bot request has taken (booking, hours, channel, chat) | service role only | n/a |
+| bot_updates | Telegram updates being handled or done (business, bot, update id, hold time) | service role only | n/a |
 
 Not built yet: packages, invoices, payments, conversations, messages, tasks, automations, audit_log,
 match_requests, match_offers, fees, subscriptions, reviews, reports.
@@ -143,6 +146,12 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | web_list_tutors(subject?, level?, limit?) | directory of LISTED tutors, filter by subject text and exact level, max 50 | service role | yes | todo |
 | bot_log_thread_event(workspace, contact, event, reason?, staff_chat?) | one row in thread_events; parents of that business only; unknown events, long reasons and a staff chat on anything but resumed refused | service role | yes | n/a (bot) |
 | bot_booking_source(workspace, booking) | the booking's `source` (`bot`, `web`, `crm`), or null when it isn't that business's booking; read only | service role | yes | n/a (bot) |
+| bot_claim_notifications(limit?, lease_seconds?) | like bot_pending_notifications, but each alert returned is leased to the caller (default 2 min; `notifications.claimed_at`) | service role | yes | n/a (bot) |
+| bot_due_reminder_targets(now?) / bot_claim_reminder / bot_release_reminder (booking, hours, channel, chat) | reminders per recipient: due ones not yet claimed; first caller wins; release when the send never reached Telegram. A booking is marked reminded once all its recipients are claimed | service role | yes | n/a (bot) |
+| bot_session_get / bot_session_put / bot_session_delete | the bot's notes per chat: read unless expired; save with compare-and-set on `version` (expiry within a day, 16 kB max); delete | service role | yes | n/a (bot) |
+| bot_seen_update(workspace, bot, update_id, hold_seconds?) / bot_update_done | a Telegram update held for the caller while handled (default 2 min); a resend in the hold is refused, one after it is the caller's; done = never again | service role | yes | n/a (bot) |
+| bot_sessions_sweep() | deletes expired notes, updates older than 2 days, claims older than 8 days; Supabase Cron every 10 min | service role | yes | n/a |
+| _bot_ping(path) + trigger on `notifications` | POSTs to the bot (Vault `kopi_bot_base_url` + path, header from Vault `kopi_bot_secret`); nothing sent while either is missing; never fails the insert. Cron: `/api/tick` every minute, `/api/health` every 5 min | internal | yes | n/a |
 | bot_get_consent / bot_open_thread / bot_close_thread / bot_get_thread / bot_set_thread_data | consent record read; talk-to-staff state (staff actions checked per business) | service role | yes | n/a (bot) |
 | web_allow(key, max, window_seconds) | shared rate limit for the public website | service role | yes | yes |
 | phone_key(text) | normalises Singapore phone numbers (+65 optional) for matching; `contacts.phone_key` is kept up to date by a trigger | internal | yes | n/a |
@@ -175,6 +184,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | bot_parent_functions.sql | contacts reuse/isolation, consent, services/times scoping, booking + student contact, double-book, foreign contact/service/provider refused, my bookings, cancel/reschedule ownership + cut-off, leads, notify targets, signed-in users blocked |
 | bot_find_contact.sql | unknown chat gives no row and creates none, placeholder, latest consent version, has_phone true/false (blank = none, no phone column returned), another business / channel / a student gives nothing, browser roles blocked |
 | bot_thread_events.sql | every event its own row with its reason / staff chat, empty reason = null, student / another business's parent / unknown id / made-up event / long reason / staff chat on a non-resume refused with nothing written, another business's rows separate, deleting the parent removes its events, browser roles (even the owner) can't call it or read / write the table |
+| bot_hosting.sql | wake-ups (none without Vault values, one per insert statement), alert leases, reminders per recipient (claim, release, mark once all claimed, a late release), notes (versions, expiry, size, other business), updates (hold, resend dropped, done, a request that died), sweep, cron jobs, browser roles blocked |
 | bot_booking_source.sql | each source as saved, another business's booking (both ways) / unknown / null id give null, read only (bookings unchanged), signed-in and anon refused |
 | staff_threads_read.sql | an owner reads only their own business's threads, can't change, delete or add any, a tutor sees none, another business's owner sees only theirs, signed-out visitors refused |
 | workspace_types.sql | design and general start with their own words and no sample services or subjects, tuition keeps its words and starter services, an unknown type is refused |

@@ -164,6 +164,16 @@ Replying to a parent: when the admin answers a `message_from_parent`, call `bot_
 
 **Morning schedule**, every few minutes: `bot_due_daily_summaries(p_now?)` → rows `{workspace_id, day, audience, provider_id, channel_id, channel_type, chat_id, lessons, new_leads}`. `audience = admin`: all lessons that day (`lessons` is a JSON array of `{start_at, end_at, service, provider, student, parent, mode}`, possibly empty) plus `new_leads`; `audience = provider`: only that tutor's lessons, only if they have some. Due once the business's local time passes `settings.daily_summary_time` (default 08:00). After sending the whole workspace's rows call `bot_mark_summary_sent(p_workspace, p_day)`.
 
+### Hosted bot (webhooks on Vercel; bot_hosting migration)
+
+When the bot runs as short web requests instead of one long process, use these instead of polling, so two requests at once never send the same thing twice:
+
+- **Alerts:** `bot_claim_notifications(p_limit?, p_lease_seconds?)` → the same rows as `bot_pending_notifications`, each leased to you (default 120 s). Send, then `bot_mark_delivered`; if you die, the lease runs out and the next call takes it. A new alert POSTs `/api/alerts` to the bot (below).
+- **Reminders, per recipient:** `bot_due_reminder_targets(p_now?)` → the `bot_due_reminders` rows not yet claimed. Before sending one: `bot_claim_reminder(p_booking, p_hours, p_channel, p_chat_id)` → `true` = yours. If the send clearly never reached Telegram: `bot_release_reminder(same)`. Don't call `bot_mark_reminded`: a booking is marked once all its recipients are claimed.
+- **The bot's notes per chat:** `bot_session_get(p_workspace, p_key)` → `{state_data, version, expires_at}` or nothing; `bot_session_put(p_workspace, p_key, p_channel, p_chat_id, p_state, p_expires_at, p_version?)` → new version, or `null` if someone else saved first (`p_version` null = new notes); `bot_session_delete(p_workspace, p_key, p_version?)`. Expiry within a day, 16 kB max (hints `bad_expiry`, `too_large`).
+- **Telegram updates:** `bot_seen_update(p_workspace, p_bot, p_update_id, p_hold_seconds?)` → `true` = handle it (held for you, default 120 s); `false` = another request has it, or it's done. After handling: `bot_update_done(p_workspace, p_bot, p_update_id)`. A resend after the hold ran out is yours again. Keep the host's time limit under the hold.
+- **Wake-ups:** the database POSTs `{}` with header `X-Kopi-Secret` to Vault `kopi_bot_base_url` + `/api/alerts` (new alert), `/api/tick` (every minute) and `/api/health` (every 5 minutes). Nothing is sent while the Vault secrets `kopi_bot_base_url` and `kopi_bot_secret` are missing.
+
 ## 8. Channels and tokens
 
 - The shared bot's token lives in your `.env` (you need it to talk to Telegram) **and** is registered with `register_platform_channel` so `route_chat` can recognise the bot id. `.env` is never committed.
