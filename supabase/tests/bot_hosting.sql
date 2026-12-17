@@ -1,0 +1,147 @@
+-- bot_hosting: claims (an alert is leased to one caller; a reminder is claimed once), the bot's notes per chat
+-- (get / put with version / delete / expiry / size), update ids seen once, the sweep, the wake-ups (nothing sent
+-- without Vault values; one request per insert statement with them; an insert never fails because of it), the
+-- cron jobs, and browser roles can't call any of it. Rolls back; "PASS" = all held.
+begin;
+insert into public.workspaces(id, name) values
+  ('10000000-0000-0000-0000-00000000000a', 'A'),
+  ('10000000-0000-0000-0000-00000000000b', 'B');
+insert into public.providers(id, workspace_id, name) values
+  ('20000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000a', 'PA');
+insert into public.bookings(id, workspace_id, provider_id, student_name, start_at, end_at, created_at) values
+  ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-00000000000a',
+   'k', now() + interval '20 hours', now() + interval '21 hours', now() - interval '3 days');
+insert into public.channels(id, workspace_id, type, external_id, status) values
+  ('40000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-00000000000a', 'telegram', '1001', 'active');
+insert into public.chat_links(workspace_id, channel_id, chat_id, role) values
+  ('10000000-0000-0000-0000-00000000000a', '40000000-0000-0000-0000-000000000001', '-500', 'admin');
+
+do $$
+declare wa uuid := '10000000-0000-0000-0000-00000000000a'; wb uuid := '10000000-0000-0000-0000-00000000000b';
+        n int; v int; v2 int; s jsonb; ok boolean; before bigint;
+begin
+  delete from public.notifications;   -- the booking above wrote its own alert
+
+  -- No Vault values: inserting an alert sends nothing and doesn't fail.
+  select count(*) into before from net.http_request_queue;
+  insert into public.notifications(workspace_id, audience, kind) values (wa, 'admin', 'booking_created');
+  if (select count(*) from net.http_request_queue) <> before then raise exception 'FAIL: sent without Vault values'; end if;
+
+  -- With them: one wake-up per insert statement (two rows, one request), with the secret header.
+  perform vault.create_secret('https://bot.example', 'kopi_bot_base_url');
+  perform vault.create_secret('test-secret-0123', 'kopi_bot_secret');
+  select count(*) into before from net.http_request_queue;
+  insert into public.notifications(workspace_id, audience, kind) values (wa, 'admin', 'booking_created'), (wa, 'admin', 'booking_cancelled');
+  if (select count(*) from net.http_request_queue) <> before + 1 then raise exception 'FAIL: not one wake-up per statement'; end if;
+  if not exists (select 1 from net.http_request_queue q where q.url = 'https://bot.example/api/alerts'
+                 and q.headers->>'X-Kopi-Secret' = 'test-secret-0123') then
+    raise exception 'FAIL: wake-up address or secret';
+  end if;
+  if public._bot_ping('/api/tick') is null then raise exception 'FAIL: tick ping not sent'; end if;
+
+  -- Claims: the first caller gets the three alerts, a second caller in the lease gets none.
+  select count(distinct notification_id) into n from public.bot_claim_notifications(50, 120);
+  if n <> 3 then raise exception 'FAIL: first claim got %', n; end if;
+  select count(*) into n from public.bot_claim_notifications(50, 120);
+  if n <> 0 then raise exception 'FAIL: second claim got %', n; end if;
+  -- After the lease, an undelivered alert comes back; a delivered one never does.
+  update public.notifications set claimed_at = now() - interval '10 minutes';
+  perform public.bot_mark_delivered(array(select id from public.notifications where kind = 'booking_cancelled'));
+  select count(distinct notification_id) into n from public.bot_claim_notifications(50, 120);
+  if n <> 2 then raise exception 'FAIL: after lease got %', n; end if;
+  -- The old polling call still works as before.
+  select count(distinct notification_id) into n from public.bot_pending_notifications(50);
+  if n <> 2 then raise exception 'FAIL: bot_pending_notifications changed (%)', n; end if;
+
+  -- Reminders: the booking is 20 h away, so 24 h is due; the first claim wins, the second doesn't.
+  if not public.bot_claim_reminder('30000000-0000-0000-0000-000000000001', 24) then raise exception 'FAIL: first reminder claim'; end if;
+  if public.bot_claim_reminder('30000000-0000-0000-0000-000000000001', 24) then raise exception 'FAIL: reminder claimed twice'; end if;
+  if (select reminded from public.bookings where id = '30000000-0000-0000-0000-000000000001') <> '{24}' then
+    raise exception 'FAIL: reminded = %', (select reminded from public.bookings where id = '30000000-0000-0000-0000-000000000001');
+  end if;
+  if exists (select 1 from public.bot_due_reminders() where booking_id = '30000000-0000-0000-0000-000000000001' and hours = 24) then
+    raise exception 'FAIL: still due after the claim';
+  end if;
+
+  -- Notes: new, read back, saved at the right version only, never seen from another business.
+  v := public.bot_session_put(wa, 'telegram:111', 'telegram', '111', '{"step":"time"}', now() + interval '30 minutes');
+  if v is distinct from 1 then raise exception 'FAIL: new notes version %', v; end if;
+  if public.bot_session_put(wa, 'telegram:111', 'telegram', '111', '{"step":"x"}', now() + interval '30 minutes') is not null then
+    raise exception 'FAIL: new notes over live ones';
+  end if;
+  select state_data into s from public.bot_session_get(wa, 'telegram:111');
+  if s->>'step' is distinct from 'time' then raise exception 'FAIL: read back %', s; end if;
+  if exists (select 1 from public.bot_session_get(wb, 'telegram:111')) then raise exception 'FAIL: other business sees notes'; end if;
+  v2 := public.bot_session_put(wa, 'telegram:111', 'telegram', '111', '{"step":"confirm"}', now() + interval '30 minutes', v);
+  if v2 is distinct from 2 then raise exception 'FAIL: update version %', v2; end if;
+  if public.bot_session_put(wa, 'telegram:111', 'telegram', '111', '{"step":"stale"}', now() + interval '30 minutes', v) is not null then
+    raise exception 'FAIL: a stale version saved';
+  end if;
+  select state_data into s from public.bot_session_get(wa, 'telegram:111');
+  if s->>'step' is distinct from 'confirm' then raise exception 'FAIL: stale write changed notes'; end if;
+
+  -- Expiry and size limits.
+  begin
+    perform public.bot_session_put(wa, 'telegram:112', 'telegram', '112', '{}', now() + interval '2 days');
+    raise exception 'FAIL: expiry over a day accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'Expiry must be within a day' then raise; end if;
+  end;
+  begin
+    perform public.bot_session_put(wa, 'telegram:112', 'telegram', '112', jsonb_build_object('x', repeat('a', 17000)), now() + interval '1 hour');
+    raise exception 'FAIL: 17 kB notes accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'Notes too large' then raise; end if;
+  end;
+
+  -- Expired notes are not read and may be replaced as new.
+  update public.bot_sessions set expires_at = now() - interval '1 second' where key = 'telegram:111';
+  if exists (select 1 from public.bot_session_get(wa, 'telegram:111')) then raise exception 'FAIL: expired notes read'; end if;
+  v := public.bot_session_put(wa, 'telegram:111', 'telegram', '111', '{"step":"new"}', now() + interval '30 minutes');
+  if v is distinct from 3 then raise exception 'FAIL: replacing expired notes gave %', v; end if;
+
+  -- Delete: wrong version keeps them, right version deletes, a second delete finds nothing.
+  if public.bot_session_delete(wa, 'telegram:111', 1) then raise exception 'FAIL: deleted at a wrong version'; end if;
+  if not public.bot_session_delete(wa, 'telegram:111', 3) then raise exception 'FAIL: delete'; end if;
+  if public.bot_session_delete(wa, 'telegram:111') then raise exception 'FAIL: deleted twice'; end if;
+
+  -- Update ids: once only, per business and bot.
+  if not public.bot_seen_update(wa, '1001', 42) then raise exception 'FAIL: first update id'; end if;
+  if public.bot_seen_update(wa, '1001', 42) then raise exception 'FAIL: resent update not dropped'; end if;
+  if not public.bot_seen_update(wa, '1002', 42) then raise exception 'FAIL: another bot''s update id'; end if;
+
+  -- Sweep: expired notes and old update ids go, live ones stay.
+  perform public.bot_session_put(wa, 'telegram:113', 'telegram', '113', '{}', now() + interval '30 minutes');
+  perform public.bot_session_put(wa, 'telegram:114', 'telegram', '114', '{}', now() + interval '30 minutes');
+  update public.bot_sessions set expires_at = now() - interval '1 minute' where key = 'telegram:114';
+  update public.bot_kv set created_at = now() - interval '3 days' where k = 'tg_update:1001:42';
+  n := public.bot_sessions_sweep();
+  if n <> 2 then raise exception 'FAIL: sweep removed %', n; end if;
+  if not exists (select 1 from public.bot_sessions where key = 'telegram:113') then raise exception 'FAIL: sweep took live notes'; end if;
+  if not exists (select 1 from public.bot_kv where k = 'tg_update:1002:42') then raise exception 'FAIL: sweep took a new update id'; end if;
+
+  -- The three cron jobs.
+  select count(*) into n from cron.job where jobname in ('kopi-bot-tick', 'kopi-bot-health', 'kopi-bot-sweep');
+  if n <> 3 then raise exception 'FAIL: cron jobs %', n; end if;
+  if (select schedule from cron.job where jobname = 'kopi-bot-tick') <> '* * * * *' then raise exception 'FAIL: tick schedule'; end if;
+end $$;
+
+-- Browser roles: no execute on any new function.
+do $$
+declare f text; r text;
+begin
+  foreach f in array array['public.bot_claim_notifications(integer,integer)', 'public.bot_claim_reminder(uuid,integer)',
+      'public.bot_session_get(uuid,text)', 'public.bot_session_put(uuid,text,text,text,jsonb,timestamp with time zone,integer)',
+      'public.bot_session_delete(uuid,text,integer)', 'public.bot_seen_update(uuid,text,bigint)',
+      'public.bot_sessions_sweep()', 'public._bot_ping(text)'] loop
+    foreach r in array array['anon', 'authenticated'] loop
+      if has_function_privilege(r, f, 'execute') then raise exception 'FAIL: % can call %', r, f; end if;
+    end loop;
+    if not has_function_privilege('service_role', f, 'execute') and f <> 'public._bot_ping(text)' then
+      raise exception 'FAIL: service_role cannot call %', f;
+    end if;
+  end loop;
+end $$;
+
+select 'PASS' as result;
+rollback;
