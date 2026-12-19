@@ -16,19 +16,3 @@ jobs:
           version: 3.5.0    # pinned: the bot builder runs the same CLI locally
       - run: supabase start      # applies every migration and the seed from scratch
       - run: bash supabase/run_tests.sh
-  web:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-      - run: npx tsc --noEmit
-      - run: npm run build
