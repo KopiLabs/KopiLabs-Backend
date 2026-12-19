@@ -36,8 +36,11 @@ do $$ begin
     insert into public.activity(workspace_id, contact_id, body) values ('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-000000000003', 'sneaky');
     raise exception 'FAIL: provider noted a stranger customer';
   exception when insufficient_privilege then null; end;
-  update public.contacts set name = 'hacked' where id = '30000000-0000-0000-0000-000000000001';
-  if exists (select 1 from public.contacts where name = 'hacked') then raise exception 'FAIL: provider edited a contact'; end if;
+  -- 18 Dec: staff may edit the details of customers they serve (front_desk_role); a stranger's customer stays untouchable.
+  update public.contacts set name = 'edited by tutor' where id = '30000000-0000-0000-0000-000000000001';
+  if not exists (select 1 from public.contacts where name = 'edited by tutor') then raise exception 'FAIL: provider could not edit their own customer'; end if;
+  update public.contacts set name = 'hacked' where id = '30000000-0000-0000-0000-000000000003';
+  if exists (select 1 from public.contacts where name = 'hacked') then raise exception 'FAIL: provider edited a stranger customer'; end if;
 end $$;
 
 -- Owner still sees everything; book_slot fills provider/time and refuses a double-book.
