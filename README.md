@@ -7,7 +7,7 @@ free account for independent tutors. Plan: `docs/blueprint-v1.pdf` (not in git).
 |---|---|
 | `supabase/` | Database: migrations, SQL tests, seed data, local config. Owned by Rif. |
 | `bot/` | The Telegram/WhatsApp bot, built from the blueprint against the contract. |
-| `web/` | The web app (not started). |
+| (website) | Lives in [`KopiLabs/kopilabs-website`](https://github.com/KopiLabs/kopilabs-website). |
 | `docs/` | `BOT_CONTRACT.md` (what the bot may call), `BACKEND.md` (living inventory and decisions). |
 
 **Building the bot?** Read `CLAUDE.md`, then `docs/BOT_CONTRACT.md`. Run the backend locally with

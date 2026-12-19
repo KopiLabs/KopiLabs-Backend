@@ -10,7 +10,7 @@ Shared CRM for Singapore SMEs that sell time (tuition first; salon and clinic te
 ## Who owns what
 - `bot/` : the bot. Owned by the bot builder, built from scratch from the blueprint (language and libraries are their choice). It talks to Supabase only through the contract, with no direct table access.
 - `supabase/` : migrations, tests, seed. **Owned by Rif. Do not edit migrations or tests.** If the bot needs something the contract does not offer, write down exactly what (inputs, outputs, when it is called) and ask Rif; do not work around it with raw table writes.
-- `web/` : the web app (Rif). The booking page is specified in `docs/WEB_CONTRACT.md`.
+- The website and dashboard are **not in this repo**: they live in `KopiLabs/kopilabs-website`. Where this file says `web/`, search `src/` there. The booking page is specified in `docs/WEB_CONTRACT.md`.
 
 ## Rules
 - The bot calls the database only through the RPC functions in the contract, with the service role key from `.env`. That key bypasses all security, so it never goes in git, logs, a browser, or a chat message.
@@ -35,7 +35,7 @@ labels and issues, and merging PRs that pass the dashboard check: never
   1. Add only: never rename, remove or reshape anything `web/` uses.
   2. Search `web/` for every table, column and function the PR touches;
      list the hits.
-  3. CI passes: both the `database` and the `web` job.
+  3. CI passes: the `database` job.
   4. The PR description has a "Dashboard impact" section with 1-3.
   5. If the dashboard could change in any way, it isn't merged: the bot
      builder asks Winston first.
